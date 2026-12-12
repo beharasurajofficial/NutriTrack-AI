@@ -2,11 +2,13 @@ import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { create, request, write } from "./api";
 import { BarcodeLookup, VoiceDescription } from "./CaptureTools";
+import { NutritionSettings, NutritionSummary } from "./Nutrition";
 
 const api = "/api/v1";
 const localTime = new Date();
 const today = new Date(localTime.getTime() - localTime.getTimezoneOffset() * 60_000)
   .toISOString().slice(0, 10);
+const macroFields = [["proteinG", "Protein"], ["carbsG", "Carbs"], ["fatG", "Fat"]];
 
 function Dashboard({ onSignInRequired }) {
   const [date, setDate] = useState(today);
@@ -17,10 +19,13 @@ function Dashboard({ onSignInRequired }) {
   const [draft, setDraft] = useState(null);
   const [name, setName] = useState("");
   const [kcal, setKcal] = useState("");
+  const [macros, setMacros] = useState({});
+  const [editingMeal, setEditingMeal] = useState(null);
   const [captureType, setCaptureType] = useState("file");
   const [description, setDescription] = useState("");
   const [account, setAccount] = useState(null);
   const [profile, setProfile] = useState(null);
+  const [goals, setGoals] = useState(null);
   const [invite, setInvite] = useState("");
   const [notice, setNotice] = useState("");
   const pending = useRef({});
@@ -28,11 +33,12 @@ function Dashboard({ onSignInRequired }) {
   useEffect(() => {
     const controller = new AbortController();
     const options = { signal: controller.signal };
-    Promise.all([request(api + "/account", options), request(api + "/profile", options)])
-      .then(([identity, settings]) => {
+    Promise.all(["account", "profile", "goals"].map((part) => request(api + "/" + part, options)))
+      .then(([identity, settings, nutritionGoals]) => {
         if (controller.signal.aborted) return;
         setAccount(identity);
         setProfile(settings);
+        setGoals(nutritionGoals);
       }).catch((failure) => {
         if (controller.signal.aborted) return;
         if (failure.status === 401) onSignInRequired(failure.message);
@@ -45,11 +51,11 @@ function Dashboard({ onSignInRequired }) {
     if (!date) return;
     const controller = new AbortController();
     const suffix = "?" + new URLSearchParams({ date });
-    Promise.all(["meals", "workouts", "weights", "weights/trend"].map((type) =>
+    Promise.all(["meals", "workouts", "weights", "weights/trend", "dashboard"].map((type) =>
       request(api + "/" + type + suffix, { signal: controller.signal })
-    )).then(([meals, workouts, weights, weightTrend]) => {
+    )).then(([meals, workouts, weights, weightTrend, nutrition]) => {
       if (controller.signal.aborted) return;
-      setLogs({ date, meals, workouts, weights, weightTrend });
+      setLogs({ date, meals, workouts, weights, weightTrend, nutrition });
     }).catch((failure) => {
       if (controller.signal.aborted) return;
       if (failure.status === 401) {
@@ -102,11 +108,42 @@ function Dashboard({ onSignInRequired }) {
 
   const displayed = logs?.date === date ? logs : null;
   function useDraft(result) {
+    setEditingMeal(null);
     setDraft(result);
     setName(result.name);
     setKcal(result.kcal ?? "");
+    setMacros(Object.fromEntries(macroFields.map(([key]) => [key, result[key] ?? ""])));
   }
-  const total = displayed?.meals.reduce((sum, meal) => sum + Math.round(meal.kcal * 100), 0) ?? 0;
+
+  function clearMealForm() {
+    useDraft({ name: "" });
+    setDraft(null);
+  }
+
+  function editMeal(meal) {
+    useDraft(meal);
+    setDraft(null);
+    setEditingMeal(meal.id);
+  }
+
+  async function submitMeal() {
+    if (!name.trim()) throw new Error("Enter a food name.");
+    const values = { name, kcal: Number(kcal) };
+    for (const [key] of macroFields) {
+      values[key] = macros[key] == null || macros[key] === "" ? null : Number(macros[key]);
+    }
+    if (editingMeal) {
+      await write(api + "/meals/" + editingMeal, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...values, date, id: editingMeal }),
+      });
+      setRefresh((count) => count + 1);
+    } else {
+      await save("meals", values);
+    }
+    clearMealForm();
+  }
   return <>
     <div className="dashboard-actions">
       <button className="secondary" disabled={busy} onClick={() => run(async () => {
@@ -127,6 +164,7 @@ function Dashboard({ onSignInRequired }) {
               dailyKcal: target ? Number(target) : null }),
           });
           setProfile(saved);
+          setRefresh((count) => count + 1);
           setNotice("Profile saved.");
         })}>
           <label>Display name<input name="displayName" defaultValue={profile.displayName} required maxLength={80} /></label>
@@ -143,13 +181,22 @@ function Dashboard({ onSignInRequired }) {
           {invite && <label>Invitation code (expires in 24 hours)<input value={invite} readOnly /></label>}
         </div>}
       </details>}
+      {goals && <NutritionSettings goals={goals} busy={busy} onSave={(values) => run(async () => {
+        const saved = await write(api + "/goals", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(values),
+        });
+        setGoals(saved);
+        setRefresh((count) => count + 1);
+        setNotice("Nutrition settings saved.");
+      })} />}
       <label className="date">Log date<input type="date" value={date} required disabled={busy}
         onChange={(event) => setDate(event.target.value)} /></label>
       <div className="grid">
         <section className="card">
           <h2>Meals</h2>
-          {displayed && <p className="metric">{new Intl.NumberFormat().format(total / 100)} kcal logged</p>}
-          {displayed && profile?.dailyKcal && <p>{new Intl.NumberFormat().format(profile.dailyKcal - total / 100)} kcal remaining of {profile.dailyKcal}</p>}
+          <NutritionSummary result={displayed?.nutrition} />
           <form onSubmit={(event) => submit(event, async (data) => {
             const input = new FormData();
             const description = String(data.get("description")).trim();
@@ -174,17 +221,18 @@ function Dashboard({ onSignInRequired }) {
             barcode: "Packaged food draft.",
             bedrock: "AI estimate. Check the food and portion before saving.",
           }[draft.source]} {draft.notes}</p>}
-          <form className="entry" onSubmit={(event) => submit(event, async () => {
-            if (!name.trim()) throw new Error("Enter a food name.");
-            await save("meals", { name, kcal: Number(kcal) });
-            setName(""); setKcal(""); setDraft(null);
-          })}>
+          <form className="entry" onSubmit={(event) => submit(event, submitMeal)}>
             <label>Food<input required maxLength={120} value={name} onChange={(event) => setName(event.target.value)} /></label>
             <label>Calories (kcal)<input required type="number" min="0" max="99999.99" step="0.01" value={kcal}
               onChange={(event) => setKcal(event.target.value)} /></label>
-            <button disabled={busy || !date}>{draft ? "Confirm meal" : "Add meal"}</button>
+            {macroFields.map(([key, label]) => <label key={key}>{label} (g, optional)
+              <input type="number" min="0" max="99999.99" step="0.01" value={macros[key] ?? ""}
+                onChange={(event) => setMacros({ ...macros, [key]: event.target.value })} />
+            </label>)}
+            <button disabled={busy || !date}>{editingMeal ? "Save meal changes" : draft ? "Confirm meal" : "Add meal"}</button>
+            {editingMeal && <button type="button" className="secondary" onClick={clearMealForm} disabled={busy}>Cancel edit</button>}
           </form>
-          <LogList records={displayed?.meals} kind="meals" busy={busy} remove={remove}
+          <LogList records={displayed?.meals} kind="meals" busy={busy} remove={remove} edit={editMeal}
             describe={(meal) => meal.name + " · " + meal.kcal + " kcal"} />
         </section>
         <section className="card">
@@ -232,12 +280,16 @@ function WeightTrend({ points }) {
   </details>;
 }
 
-function LogList({ records, kind, busy, remove, describe }) {
+function LogList({ records, kind, busy, remove, edit, describe }) {
   if (!records?.length) return null;
   return <ul>{records.map((record) => <li key={record.id}>
     {describe(record)}
-    <button className="secondary" aria-label={"Remove " + describe(record)} disabled={busy}
-      onClick={() => remove(kind, record.id)}>Remove</button>
+    <span className="row-actions">
+      {edit && <button className="secondary" aria-label={"Edit " + describe(record)} disabled={busy}
+        onClick={() => edit(record)}>Edit</button>}
+      <button className="secondary" aria-label={"Remove " + describe(record)} disabled={busy}
+        onClick={() => remove(kind, record.id)}>Remove</button>
+    </span>
   </li>)}</ul>;
 }
 

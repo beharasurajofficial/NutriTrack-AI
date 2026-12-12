@@ -25,4 +25,6 @@ button:disabled { opacity: .6; cursor: wait; }
 .notice { background: #f8efcb; padding: .85rem; border-radius: .6rem; }
 ul { list-style: none; padding: 0; }
 li { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin: .65rem 0; overflow-wrap: anywhere; }
+.row-actions { display: flex; gap: .4rem; }
+.macro-totals { display: flex; flex-wrap: wrap; gap: .75rem; }
 @media (max-width: 680px) { .grid { grid-template-columns: 1fr; } }

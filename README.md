@@ -27,6 +27,12 @@ barcode or read it from a photo on browsers with native barcode detection.
 Open Food Facts returns the label values, and the selected portion fills an
 editable meal draft. Check the package's units and values before saving.
 
+Meals support optional protein, carbohydrate, and fat values and can be edited
+after saving. The daily dashboard shows recorded totals and flags incomplete
+macro data. Nutrition settings support optional macro targets and one daily
+expenditure method at a time. The adult estimate uses the latest weight
+available for the selected date and includes typical activity.
+
 The operator can generate a one-time signup code under **Profile and daily
 calorie target**. Share it privately with the intended tester. Participants
 select **Sign up with invitation** and create their own email/password login.

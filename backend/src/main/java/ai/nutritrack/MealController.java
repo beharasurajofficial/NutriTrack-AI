@@ -1,6 +1,7 @@
 package ai.nutritrack;
 
 import jakarta.validation.Valid;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.validation.constraints.*;
 import java.math.BigDecimal;
 import java.security.Principal;
@@ -30,7 +31,7 @@ class MealController {
     @GetMapping("/meals")
     List<Meal> meals(Principal principal, @RequestParam LocalDate date) {
         return database.sql("""
-            SELECT id, meal_date, name, kcal FROM meals
+            SELECT id, meal_date, name, kcal, protein_g, carbs_g, fat_g FROM meals
             WHERE owner = :owner AND meal_date = :date ORDER BY created_at, id
             """)
             .param("owner", principal.getName()).param("date", date)
@@ -39,19 +40,42 @@ class MealController {
 
     @PostMapping("/meals")
     Meal addMeal(Principal principal, @Valid @RequestBody Meal incoming) {
-        String name = incoming.name().strip();
-        return database.sql("""
-            INSERT INTO meals (owner, id, meal_date, name, kcal)
-            VALUES (:owner, :id, :date, :name, :kcal)
+        return mealParameters(database.sql("""
+            INSERT INTO meals (owner, id, meal_date, name, kcal, protein_g, carbs_g, fat_g)
+            VALUES (:owner, :id, :date, :name, :kcal, :protein, :carbs, :fat)
             ON CONFLICT (owner, id) DO UPDATE SET id = meals.id
             WHERE meals.meal_date = excluded.meal_date
               AND meals.name = excluded.name AND meals.kcal = excluded.kcal
-            RETURNING id, meal_date, name, kcal
-            """)
-            .param("owner", principal.getName()).param("id", incoming.id())
-            .param("date", incoming.date()).param("name", name).param("kcal", incoming.kcal())
+              AND meals.protein_g IS NOT DISTINCT FROM excluded.protein_g
+              AND meals.carbs_g IS NOT DISTINCT FROM excluded.carbs_g
+              AND meals.fat_g IS NOT DISTINCT FROM excluded.fat_g
+            RETURNING id, meal_date, name, kcal, protein_g, carbs_g, fat_g
+            """), principal, incoming)
             .query(MealController::mapMeal).optional()
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT));
+    }
+
+    @PutMapping("/meals/{id}")
+    Meal updateMeal(Principal principal, @PathVariable UUID id, @Valid @RequestBody Meal incoming) {
+        if (!id.equals(incoming.id())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        return mealParameters(database.sql("""
+            UPDATE meals SET meal_date = :date, name = :name, kcal = :kcal,
+                protein_g = :protein, carbs_g = :carbs, fat_g = :fat
+            WHERE owner = :owner AND id = :id
+            RETURNING id, meal_date, name, kcal, protein_g, carbs_g, fat_g
+            """), principal, incoming).query(MealController::mapMeal).optional()
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    private static JdbcClient.StatementSpec mealParameters(JdbcClient.StatementSpec statement,
+                                                            Principal principal, Meal incoming) {
+        return statement.param("owner", principal.getName()).param("id", incoming.id())
+            .param("date", incoming.date()).param("name", incoming.name().strip()).param("kcal", incoming.kcal())
+            .param("protein", incoming.proteinG(), java.sql.Types.NUMERIC)
+            .param("carbs", incoming.carbsG(), java.sql.Types.NUMERIC)
+            .param("fat", incoming.fatG(), java.sql.Types.NUMERIC);
     }
 
     @DeleteMapping("/meals/{id}")
@@ -66,9 +90,14 @@ class MealController {
 
     private static Meal mapMeal(java.sql.ResultSet row, int index) throws java.sql.SQLException {
         return new Meal(row.getObject("id", UUID.class), row.getObject("meal_date", LocalDate.class),
-            row.getString("name"), row.getBigDecimal("kcal"));
+            row.getString("name"), row.getBigDecimal("kcal"), row.getBigDecimal("protein_g"),
+            row.getBigDecimal("carbs_g"), row.getBigDecimal("fat_g"));
     }
 
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     record Meal(@NotNull UUID id, @NotNull LocalDate date, @NotBlank @Size(max = 120) String name,
-                @NotNull @DecimalMin("0") @DecimalMax("99999.99") @Digits(integer = 5, fraction = 2) BigDecimal kcal) {}
+                @NotNull @DecimalMin("0") @DecimalMax("99999.99") @Digits(integer = 5, fraction = 2) BigDecimal kcal,
+                @DecimalMin("0") @Digits(integer = 5, fraction = 2) BigDecimal proteinG,
+                @DecimalMin("0") @Digits(integer = 5, fraction = 2) BigDecimal carbsG,
+                @DecimalMin("0") @Digits(integer = 5, fraction = 2) BigDecimal fatG) {}
 }

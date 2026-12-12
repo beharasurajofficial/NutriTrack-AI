@@ -114,6 +114,29 @@ def check_accounts(operator_login):
     request(MEALS + "/" + owner_entry["id"], "DELETE", expected=204, headers=csrf())
 
 
+def check_nutrition():
+    goals = {"heightCm": 175, "age": 30, "equation": "MALE", "activityFactor": 1.2,
+             "proteinTargetG": 100, "fatTargetG": 60}
+    headers = {**csrf(), "Content-Type": "application/json"}
+    request("/api/v1/goals", "PUT", json.dumps({**goals, "maintenanceKcal": 2000}).encode(), 400, headers)
+    assert request("/api/v1/goals", "PUT", json.dumps(goals).encode(), headers=headers)["heightCm"] == 175
+    weight = {"id": str(uuid.uuid4()), "date": DAY, "kg": 70.25}
+    request("/api/v1/weights", "POST", json.dumps(weight).encode(), headers=headers)
+    meal = {"id": str(uuid.uuid4()), "date": DAY, "name": "Dal", "kcal": 230, "proteinG": 12, "carbsG": 30}
+    assert request(MEALS, "POST", json.dumps(meal).encode(), headers=headers) == meal
+    path = "/api/v1/dashboard?date=" + DAY
+    summary = request(path)
+    assert summary["day"]["incomplete"] == 1
+    assert summary["day"]["fatG"] is None
+    assert summary["expenditureKcal"] == 1982
+    assert summary["balanceKcal"] == -1752
+    meal["fatG"] = 4
+    assert request(MEALS + "/" + meal["id"], "PUT", json.dumps(meal).encode(), headers=headers) == meal
+    assert request(path)["day"]["incomplete"] == 0
+    request(MEALS + "/" + meal["id"], "DELETE", expected=204, headers=csrf())
+    request("/api/v1/weights/" + weight["id"], "DELETE", expected=204, headers=csrf())
+
+
 def main():
     for _ in range(60):
         try:
@@ -149,6 +172,7 @@ def main():
     assert request(listing) == []
     check_analysis()
     check_fitness()
+    check_nutrition()
     check_accounts(login)
     request("/logout", "POST", expected=204, headers=csrf())
     request(listing, expected=401)

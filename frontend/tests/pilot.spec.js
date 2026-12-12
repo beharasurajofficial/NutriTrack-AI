@@ -70,6 +70,7 @@ test("confirms a photo draft, records fitness, and keeps user data out of offlin
   await page.getByLabel("Portion in the label’s unit (g or mL)").fill("25");
   await page.getByRole("button", { name: "Use product in meal draft" }).click();
   await expect(page.getByLabel("Calories (kcal)")).toHaveValue("125");
+  await expect(page.getByLabel("Protein (g, optional)")).toHaveValue("1.25");
   await expect(page.getByRole("listitem")).toHaveCount(0);
   await expect(page.getByText("Packaged food draft.", { exact: false })).toBeVisible();
 
@@ -84,6 +85,10 @@ test("confirms a photo draft, records fitness, and keeps user data out of offlin
   await page.getByLabel("Calories (kcal)").fill("230.5");
   await page.getByRole("button", { name: "Confirm meal" }).click();
   await expect(page.getByText("Dal and rice · 230.5 kcal")).toBeVisible();
+  await page.getByRole("button", { name: "Edit Dal and rice · 230.5 kcal" }).click();
+  await page.getByLabel("Protein (g, optional)").fill("12");
+  await page.getByRole("button", { name: "Save meal changes" }).click();
+  await expect(page.getByText("Protein 12 g", { exact: true })).toBeVisible();
 
   await page.getByLabel("Activity", { exact: true }).fill("Walking");
   await page.getByLabel("Duration (minutes)").fill("30");

@@ -127,8 +127,10 @@ export function BarcodeLookup({ disabled, onDraft, onSessionExpired }) {
 
   function useProduct(event) {
     event.preventDefault();
-    const kcal = product.kcalPer100 == null ? null : Number((product.kcalPer100 * Number(amount) / 100).toFixed(2));
-    onDraft({ name: product.name, kcal, notes: "Check the package label and your portion before saving.",
+    const portion = (per100) => per100 == null ? null : Number((per100 * Number(amount) / 100).toFixed(2));
+    onDraft({ name: product.name, kcal: portion(product.kcalPer100), proteinG: portion(product.proteinPer100),
+      carbsG: portion(product.carbsPer100), fatG: portion(product.fatPer100),
+      notes: "Check the package label and your portion before saving.",
       source: "barcode" });
   }
 
