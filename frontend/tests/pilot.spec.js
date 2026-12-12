@@ -43,7 +43,7 @@ test("loads only the public entry script and session probe when signed out", asy
 test("confirms a photo draft, records fitness, and keeps user data out of offline caches", async ({ page, context }) => {
   await page.goto("http://localhost:8080");
   await page.getByLabel("Username").fill(process.env.PILOT_USERNAME);
-  await page.getByLabel("Password").fill(process.env.PILOT_PASSWORD);
+  await page.locator("#sign-in").getByLabel("Password").fill(process.env.PILOT_PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
 
   await page.getByLabel("Meal photo").setInputFiles(
