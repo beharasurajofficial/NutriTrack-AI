@@ -1,6 +1,7 @@
 import http.cookiejar
 import json
 import os
+from pathlib import Path
 import time
 import urllib.error
 import urllib.parse
@@ -32,6 +33,54 @@ def csrf():
     return {token["headerName"]: token["token"]}
 
 
+def multipart(description="", photo=None):
+    boundary = uuid.uuid4().hex
+    data = (
+        f'--{boundary}\r\nContent-Disposition: form-data; name="description"\r\n\r\n'
+        f'{description}\r\n'
+    ).encode()
+    if photo is not None:
+        data += (
+            f'--{boundary}\r\nContent-Disposition: form-data; name="photo"; filename="meal.png"\r\n'
+            'Content-Type: image/png\r\n\r\n'
+        ).encode() + photo + b'\r\n'
+    return data + f'--{boundary}--\r\n'.encode(), {
+        **csrf(), "Content-Type": "multipart/form-data; boundary=" + boundary
+    }
+
+
+def check_analysis():
+    path = "/api/v1/analyses"
+    body, headers = multipart(description="Dal and rice")
+    assert request(path, "POST", body, headers=headers) == {
+        "name": "Dal and rice", "kcal": None, "notes": "", "source": "mock"
+    }
+    photo = Path("frontend/public/icon-192.png").read_bytes()
+    body, headers = multipart(photo=photo)
+    assert request(path, "POST", body, headers=headers)["name"] == "Meal photo"
+    body, headers = multipart(photo=b"not an image")
+    request(path, "POST", body, 400, headers)
+    body, headers = multipart()
+    request(path, "POST", body, 400, headers)
+
+
+def check_fitness():
+    for endpoint, fields, invalid in [
+        ("/api/v1/workouts", {"activity": "Walking", "minutes": 40}, {"minutes": 0}),
+        ("/api/v1/weights", {"kg": 70.25}, {"kg": -1}),
+    ]:
+        entry = {"id": str(uuid.uuid4()), "date": DAY, **fields}
+        body = json.dumps(entry).encode()
+        headers = {**csrf(), "Content-Type": "application/json"}
+        assert request(endpoint, "POST", body, headers=headers) == entry
+        assert request(endpoint, "POST", body, headers=headers) == entry
+        request(endpoint, "POST", json.dumps({**entry, **invalid}).encode(), 400, headers)
+        listing = endpoint + "?date=" + DAY
+        assert request(listing) == [entry]
+        request(endpoint + "/" + entry["id"], "DELETE", expected=204, headers=csrf())
+        assert request(listing) == []
+
+
 def main():
     for _ in range(60):
         try:
@@ -61,6 +110,8 @@ def main():
     assert request(listing) == [meal]
     request(MEALS + "/" + meal["id"], "DELETE", expected=204, headers=csrf())
     assert request(listing) == []
+    check_analysis()
+    check_fitness()
     request("/logout", "POST", expected=204, headers=csrf())
     request(listing, expected=401)
 

@@ -28,6 +28,9 @@ replay_pid*
 !.env.example
 target/
 node_modules/
+dist/
+test-results/
+playwright-report/
 __pycache__/
 .venv/
 cdk.out/

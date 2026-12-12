@@ -13,7 +13,9 @@ services:
       timeout: 3s
       retries: 12
   backend:
-    build: ./backend
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/nutritrack
       SPRING_DATASOURCE_USERNAME: nutritrack

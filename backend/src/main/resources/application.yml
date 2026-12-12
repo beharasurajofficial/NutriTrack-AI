@@ -3,6 +3,15 @@ spring:
     user:
       name: ${PILOT_USERNAME}
       password: ${PILOT_PASSWORD_HASH}
+  servlet:
+    multipart:
+      max-file-size: 8MB
+      max-request-size: 9MB
+pilot:
+  bedrock:
+    model-id: ${BEDROCK_MODEL_ID:}
+    region: ${AWS_REGION:ap-south-1}
+  analysis-daily-limit: ${PILOT_AI_DAILY_LIMIT:10}
 server:
   servlet:
     session:

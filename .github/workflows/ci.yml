@@ -20,6 +20,17 @@ jobs:
           printf 'PILOT_PASSWORD=%s\nPILOT_PASSWORD_HASH={bcrypt}%s\n' "$password" "$hash" >> "$GITHUB_ENV"
       - run: docker compose up --build -d
       - run: python3 tests/pilot_smoke.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Test the PWA in Chromium
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npx playwright test
       - if: failure()
         run: docker compose logs
       - if: always()
