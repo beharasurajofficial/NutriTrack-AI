@@ -3,6 +3,24 @@ on: [push, pull_request]
 permissions:
   contents: read
 jobs:
+  cdk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Synthesize the Java CDK storage stack
+        working-directory: infrastructure/cdk
+        run: |
+          CDK_OUTDIR=cdk.out mvn -B -ntp compile exec:java
+          test -s cdk.out/NutriTrackMedia.template.json
   smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 15

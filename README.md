@@ -80,6 +80,11 @@ and Python image digests. Python uses the AWS credential chain when
 `BEDROCK_MODEL_ID` is supplied. Image bytes are transient. QR capture stores
 only the bounded draft and short-lived status.
 
+The optional media bucket is defined as a Java AWS CDK stack in
+`infrastructure/cdk/`. CI synthesizes its CloudFormation template with no
+AWS credentials. The existing pilot keeps transient photo processing and
+its separately provisioned backup bucket.
+
 ## Public release gates
 
 The pilot uses invitations and short-lived server sessions. Before public
@@ -91,4 +96,5 @@ capture, and the Bedrock assistant on the deployed host using physical devices.
 
 Additional architecture work includes the USDA and curated Indian nutrition
 catalogs, richer activity and exercise logs, the component-based expenditure
-method, and CDK-managed infrastructure. QR capture currently uses polling.
+method, and CDK management of the existing host infrastructure. QR capture
+currently uses polling.
