@@ -8,7 +8,7 @@ import urllib.parse
 import urllib.request
 import uuid
 
-BASE = "http://127.0.0.1:8080"
+BASE = os.environ.get("PILOT_BASE_URL", "http://127.0.0.1:8080").rstrip("/")
 MEALS = "/api/v1/meals"
 DAY = "2026-12-12"
 CLIENT = urllib.request.build_opener(

@@ -11,6 +11,12 @@ jobs:
       POSTGRES_PASSWORD: local-ci-db
     steps:
       - uses: actions/checkout@v4
+      - name: Validate pilot rollout files
+        run: |
+          bash -n infrastructure/load-pilot-secrets.sh
+          bash -n infrastructure/check-pilot-backup.sh
+          PILOT_IMAGE=example.invalid/nutritrack@sha256:0000000000000000000000000000000000000000000000000000000000000000 \
+            docker compose -f infrastructure/compose.pilot.yaml config --quiet
       - name: Generate disposable login
         run: |
           password="$(openssl rand -hex 24)"

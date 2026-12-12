@@ -1,0 +1,57 @@
+name: nutritrack-pilot
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: nutritrack
+      POSTGRES_USER: nutritrack
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets:
+      - source: postgres_password
+        target: postgres_password
+    volumes:
+      - pilot-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U nutritrack -d nutritrack"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+  app:
+    image: ${PILOT_IMAGE:?Set the approved ECR image digest}
+    restart: unless-stopped
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/nutritrack
+      SPRING_DATASOURCE_USERNAME: nutritrack
+      SPRING_CONFIG_IMPORT: configtree:/run/secrets/
+      PILOT_USERNAME: ${PILOT_USERNAME:-pilot}
+      PILOT_SECURE_COOKIE: "true"
+      AWS_REGION: ap-south-1
+      BEDROCK_MODEL_ID: ${BEDROCK_MODEL_ID-apac.amazon.nova-lite-v1:0}
+      PILOT_AI_DAILY_LIMIT: ${PILOT_AI_DAILY_LIMIT:-10}
+    secrets:
+      - source: postgres_password
+        target: spring.datasource.password
+      - source: pilot_password_hash
+        target: PILOT_PASSWORD_HASH
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: awslogs
+      options:
+        awslogs-region: ap-south-1
+        awslogs-group: /nutritrack/pilot
+        awslogs-create-group: "false"
+        mode: non-blocking
+volumes:
+  pilot-db:
+secrets:
+  postgres_password:
+    file: ${PILOT_SECRET_DIR:-/etc/nutritrack/secrets}/postgres_password
+  pilot_password_hash:
+    file: ${PILOT_SECRET_DIR:-/etc/nutritrack/secrets}/pilot_password_hash
