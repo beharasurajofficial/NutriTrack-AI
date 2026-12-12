@@ -1,5 +1,6 @@
 package ai.nutritrack;
 
+import jakarta.servlet.DispatcherType;
 import java.util.Locale;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -41,6 +42,7 @@ class SecurityConfiguration {
     @Bean
     SecurityFilterChain pilotSecurity(HttpSecurity http) throws Exception {
         http.authorizeHttpRequests(requests -> requests
+                .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                 .requestMatchers("/", "/index.html", "/assets/**", "/manifest.webmanifest", "/sw.js",
                     "/offline.html", "/icon.svg", "/icon-192.png", "/icon-512.png",
                     "/api/v1/csrf", "/api/v1/auth/register", "/login").permitAll()
