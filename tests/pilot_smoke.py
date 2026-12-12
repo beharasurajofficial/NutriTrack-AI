@@ -37,7 +37,7 @@ def main():
         try:
             csrf()
             break
-        except (urllib.error.URLError, AssertionError):
+        except (OSError, AssertionError):
             time.sleep(1)
     else:
         raise RuntimeError("Pilot API did not start")
