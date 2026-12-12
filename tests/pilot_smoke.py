@@ -81,6 +81,37 @@ def check_fitness():
         assert request(listing) == []
 
 
+def check_accounts(operator_login):
+    headers = {**csrf(), "Content-Type": "application/json"}
+    code = request("/api/v1/invites", "POST", headers=headers)["code"]
+    owner_entry = {"id": str(uuid.uuid4()), "date": DAY, "name": "Operator-only meal", "kcal": 100}
+    request(MEALS, "POST", json.dumps(owner_entry).encode(), headers=headers)
+    request("/logout", "POST", expected=204, headers=csrf())
+    email = f"pilot-{uuid.uuid4().hex}@example.test"
+    password = uuid.uuid4().hex
+    registration = json.dumps({"email": email, "password": password, "code": code}).encode()
+    headers = {**csrf(), "Content-Type": "application/json"}
+    request("/api/v1/auth/register", "POST", registration, 201, headers)
+    request("/api/v1/auth/register", "POST", registration, 400, headers)
+    request("/login", "POST", urllib.parse.urlencode({
+        "username": email.upper(), "password": password
+    }).encode(), 204, {**csrf(), "Content-Type": "application/x-www-form-urlencoded"})
+    assert request("/api/v1/account") == {"operator": False}
+    assert request(MEALS + "?date=" + DAY) == []
+    request(MEALS + "/" + owner_entry["id"], "DELETE", expected=404, headers=csrf())
+    request("/api/v1/invites", "POST", expected=403, headers=csrf())
+    profile = {"displayName": "Pilot participant", "timeZone": "Asia/Kolkata", "dailyKcal": 2000}
+    headers = {**csrf(), "Content-Type": "application/json"}
+    assert request("/api/v1/profile", "PUT", json.dumps(profile).encode(), headers=headers) == profile
+    assert request("/api/v1/profile") == profile
+    request("/logout", "POST", expected=204, headers=csrf())
+    request("/login", "POST", operator_login, 204, {
+        **csrf(), "Content-Type": "application/x-www-form-urlencoded"
+    })
+    assert request("/api/v1/profile")["displayName"] == ""
+    request(MEALS + "/" + owner_entry["id"], "DELETE", expected=204, headers=csrf())
+
+
 def main():
     for _ in range(60):
         try:
@@ -112,6 +143,7 @@ def main():
     assert request(listing) == []
     check_analysis()
     check_fitness()
+    check_accounts(login)
     request("/logout", "POST", expected=204, headers=csrf())
     request(listing, expected=401)
 

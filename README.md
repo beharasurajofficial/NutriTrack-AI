@@ -1,7 +1,7 @@
 # NutriTrack AI
 
-The development pilot provides a same-origin React PWA with one
-operator-provisioned account, Spring Security sessions and CSRF protection, and
+The development pilot provides a same-origin React PWA with an operator account
+and invitation-only registration, Spring Security sessions and CSRF protection, and
 PostgreSQL-backed meal, workout, and body-weight logs. Use synthetic data until
 the pilot release checks are complete.
 
@@ -20,6 +20,12 @@ Sign in, select a date, and add a meal manually or create an editable draft from
 text, a JPEG or PNG upload, or a compatible phone's rear-camera picker. Enter
 or review the calories before confirming. Fitness logs record activity duration
 and body weight. The PWA provides a reconnect screen when offline.
+
+The operator can generate a one-time signup code under **Profile and daily
+calorie target**. Share it privately with the intended tester. Participants
+select **Sign up with invitation** and create their own email/password login.
+Invitation codes expire after 24 hours and each account has its own logs and
+profile. Keep the operator username stable so its existing logs stay accessible.
 
 ## Verification and AWS
 

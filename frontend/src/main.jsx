@@ -19,7 +19,27 @@ function App() {
   const [name, setName] = useState("");
   const [kcal, setKcal] = useState("");
   const [captureType, setCaptureType] = useState("file");
+  const [registering, setRegistering] = useState(false);
+  const [account, setAccount] = useState(null);
+  const [profile, setProfile] = useState(null);
+  const [invite, setInvite] = useState("");
+  const [notice, setNotice] = useState("");
   const pending = useRef({});
+
+  useEffect(() => {
+    if (!signedIn) return;
+    const controller = new AbortController();
+    const options = { signal: controller.signal };
+    Promise.all([request(api + "/account", options), request(api + "/profile", options)])
+      .then(([identity, settings]) => {
+        if (controller.signal.aborted) return;
+        setAccount(identity);
+        setProfile(settings);
+      }).catch((failure) => {
+        if (!controller.signal.aborted) setError(failure.message);
+      });
+    return () => controller.abort();
+  }, [signedIn]);
 
   useEffect(() => {
     if (!date || signedIn === false) return;
@@ -46,12 +66,17 @@ function App() {
     setDraft(null);
     setName("");
     setKcal("");
+    setAccount(null);
+    setProfile(null);
+    setInvite("");
+    setNotice("");
     pending.current = {};
   }
 
   async function run(operation) {
     setBusy(true);
     setError("");
+    setNotice("");
     try {
       await operation();
     } catch (failure) {
@@ -99,9 +124,25 @@ function App() {
         setSignedIn(false);
       })}>Sign out</button>}</header>
     {error && <p role="alert" className="notice">{error}</p>}
+    {notice && <p role="status" className="notice">{notice}</p>}
     {signedIn === null && <button className="secondary" onClick={() => setRefresh((count) => count + 1)}>Reload logs</button>}
-    {signedIn === false && <section className="card sign-in"><h2>Pilot sign-in</h2>
-      <form onSubmit={(event) => submit(event, async (data, form) => {
+    {signedIn === false && <section className="card sign-in"><h2>{registering ? "Create pilot account" : "Pilot sign-in"}</h2>
+      {registering ? <form onSubmit={(event) => submit(event, async (data) => {
+        try {
+          await create(api + "/auth/register", Object.fromEntries(data));
+        } catch (failure) {
+          if (failure.status === 400) throw new Error("Check the invitation code and password requirements.");
+          if (failure.status === 409) throw new Error("This email already has a pilot account.");
+          throw failure;
+        }
+        setRegistering(false);
+        setNotice("Account created. Sign in with your email and password.");
+      })}>
+        <label>Email<input name="email" type="email" autoComplete="email" maxLength={254} required /></label>
+        <label>Invitation code<input name="code" autoComplete="off" maxLength={64} required /></label>
+        <label>Password<input name="password" type="password" autoComplete="new-password" minLength={12} maxLength={72} required /></label>
+        <button disabled={busy}>Create account</button>
+      </form> : <form onSubmit={(event) => submit(event, async (data, form) => {
         form.reset();
         await write("/login", { body: new URLSearchParams(data) });
         setSignedIn(true);
@@ -109,15 +150,48 @@ function App() {
         <label>Username<input name="username" autoComplete="username" required /></label>
         <label>Password<input name="password" type="password" autoComplete="current-password" required /></label>
         <button disabled={busy}>Sign in</button>
-      </form>
+      </form>}
+      <button className="secondary entry-toggle" disabled={busy} onClick={() => {
+        setError("");
+        setNotice("");
+        setRegistering(!registering);
+      }}>{registering ? "Back to sign-in" : "Sign up with invitation"}</button>
     </section>}
     {signedIn && <>
+      {profile && <details className="card profile-card" open={!profile.displayName}>
+        <summary>Profile and daily calorie target</summary>
+        <form className="entry" onSubmit={(event) => submit(event, async (data) => {
+          const target = String(data.get("dailyKcal"));
+          const saved = await write(api + "/profile", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ displayName: data.get("displayName"), timeZone: data.get("timeZone"),
+              dailyKcal: target ? Number(target) : null }),
+          });
+          setProfile(saved);
+          setNotice("Profile saved.");
+        })}>
+          <label>Display name<input name="displayName" defaultValue={profile.displayName} required maxLength={80} /></label>
+          <label>Time zone<input name="timeZone" defaultValue={profile.displayName ? profile.timeZone :
+            Intl.DateTimeFormat().resolvedOptions().timeZone} required maxLength={80} /></label>
+          <label>Daily calorie target (optional)<input name="dailyKcal" type="number" min="1" max="10000"
+            defaultValue={profile.dailyKcal ?? ""} /></label>
+          <button disabled={busy}>Save profile</button>
+        </form>
+        {account?.operator && <div className="entry">
+          <button className="secondary" disabled={busy} onClick={() => run(async () => {
+            setInvite((await write(api + "/invites")).code);
+          })}>Generate one-time signup code</button>
+          {invite && <label>Invitation code (expires in 24 hours)<input value={invite} readOnly /></label>}
+        </div>}
+      </details>}
       <label className="date">Log date<input type="date" value={date} required disabled={busy}
         onChange={(event) => setDate(event.target.value)} /></label>
       <div className="grid">
         <section className="card">
           <h2>Meals</h2>
           {displayed && <p className="metric">{new Intl.NumberFormat().format(total / 100)} kcal logged</p>}
+          {displayed && profile?.dailyKcal && <p>{new Intl.NumberFormat().format(profile.dailyKcal - total / 100)} kcal remaining of {profile.dailyKcal}</p>}
           <form onSubmit={(event) => submit(event, async (data) => {
             const input = new FormData();
             const description = String(data.get("description")).trim();

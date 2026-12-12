@@ -67,8 +67,8 @@ Before inviting participants, validate the account and IAM identity, estimate
 costs for the instance and storage, verify the model with one text and one
 synthetic-image request, verify HTTPS and mobile installation, exercise manual
 logging with Bedrock disabled, and restore a test database backup. The current
-app has a single operator-provisioned account, so do not give multiple
-participants shared credentials.
+app has one infrastructure-provisioned operator account. The operator can issue
+one-time codes so each participant registers with individual credentials.
 
 ## Rollout on the existing pilot instance
 
