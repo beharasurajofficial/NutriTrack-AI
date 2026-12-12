@@ -1,4 +1,5 @@
 from datetime import date as CalendarDate
+import logging
 from typing import Annotated, Literal
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
@@ -9,6 +10,7 @@ from .images import MAX_PHOTO_BYTES, InvalidPhoto, prepare_photo
 from .inference import InferenceUnavailable, draft_meal, explain
 
 app = FastAPI(title="NutriTrack internal AI", version="1.0.0", docs_url=None, redoc_url=None)
+logger = logging.getLogger("uvicorn.error")
 
 
 class MealDraft(BaseModel):
@@ -77,6 +79,7 @@ async def analyze(
     try:
         return await run_in_threadpool(draft_meal, description, normalized, quality_note)
     except InferenceUnavailable as exc:
+        logger.warning("Meal inference unavailable: reason=%s", exc.reason)
         raise HTTPException(503, "Meal estimate unavailable") from exc
 
 
@@ -85,4 +88,6 @@ def assistant(body: AssistantRequest) -> dict:
     try:
         return {"answer": explain(body.topic, body.summary.model_dump(mode="json"))}
     except InferenceUnavailable as exc:
+        if exc.reason != "model_disabled":
+            logger.warning("Assistant inference unavailable: reason=%s", exc.reason)
         raise HTTPException(503, "Nutrition assistant unavailable") from exc

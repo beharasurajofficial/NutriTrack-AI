@@ -6,6 +6,8 @@ import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Set;
 import java.util.function.Supplier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpStatus;
@@ -21,6 +23,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Component
 class InferenceClient {
+    private static final Logger logger = LoggerFactory.getLogger(InferenceClient.class);
     private static final BigDecimal MAX_KCAL = new BigDecimal("99999.99");
     private static final Set<String> SOURCES = Set.of("mock", "bedrock");
     private final RestClient client;
@@ -76,6 +79,9 @@ class InferenceClient {
         try {
             return request.get();
         } catch (RestClientResponseException exception) {
+            if (exception.getStatusCode().is5xxServerError()) {
+                logger.warn("Private AI service returned HTTP {}", exception.getStatusCode().value());
+            }
             throw switch (exception.getStatusCode().value()) {
                 case 400, 422 -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid meal input");
                 case 413 -> new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Photo is larger than 8 MB");
@@ -83,6 +89,7 @@ class InferenceClient {
                 default -> unavailable();
             };
         } catch (RestClientException exception) {
+            logger.warn("Private AI request failed: {}", exception.getMostSpecificCause().getClass().getSimpleName());
             throw unavailable();
         }
     }

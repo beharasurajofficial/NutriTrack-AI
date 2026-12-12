@@ -128,6 +128,16 @@ for the containers and stops if an existing PostgreSQL password would be
 replaced without rotation. The budget notification needs an email address
 before creation.
 
+For an inference failure, the AI container logs the failure category and, when
+Bedrock rejects a request, the provider error code and request ID. In CloudShell,
+filter the pilot log group using a start time in epoch milliseconds:
+
+```bash
+aws logs filter-log-events --region ap-south-1 --log-group-name /nutritrack/pilot \
+  --start-time "$(date -d '2 hours ago' +%s)000" \
+  --filter-pattern '"inference unavailable"'
+```
+
 References:
 
 - [GitHub Actions OIDC trust for AWS](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws)
