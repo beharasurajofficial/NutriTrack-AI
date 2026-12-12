@@ -59,6 +59,16 @@ class FitnessController {
             """).param("owner", principal.getName()).param("date", date).query(Weight.class).list();
     }
 
+    @GetMapping("/weights/trend")
+    List<WeightPoint> weightTrend(Principal principal, @RequestParam LocalDate date) {
+        return database.sql("""
+            SELECT DISTINCT ON (log_date) log_date AS date, kg FROM weight_logs
+            WHERE owner = :owner AND log_date BETWEEN :start AND :end
+            ORDER BY log_date, created_at DESC, id DESC
+            """).param("owner", principal.getName()).param("start", date.minusDays(29))
+            .param("end", date).query(WeightPoint.class).list();
+    }
+
     @PostMapping("/weights")
     Weight addWeight(Principal principal, @Valid @RequestBody Weight weight) {
         return database.sql("""
@@ -90,4 +100,6 @@ class FitnessController {
 
     record Weight(@NotNull UUID id, @NotNull LocalDate date,
                   @NotNull @DecimalMin("0.01") @DecimalMax("999") @Digits(integer = 3, fraction = 2) BigDecimal kg) {}
+
+    record WeightPoint(LocalDate date, BigDecimal kg) {}
 }
