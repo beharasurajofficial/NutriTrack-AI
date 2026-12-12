@@ -20,6 +20,11 @@ database connection, browser cookies, or user IDs. The Java service validates
 the AI contract again before returning an editable draft. The app keeps
 manual logging available during AI downtime.
 
+The internal contract exposes `POST /v1/vision/analyze` for multipart text and
+photos, `POST /v1/assistant` for a predefined topic and numeric summary, and
+`GET /health` for container readiness. The public routes stay under Java's
+`/api/v1` namespace.
+
 ## Run the development slice
 
 Open the Codespace or use Docker Compose locally. Copy `.env.example` to `.env`,

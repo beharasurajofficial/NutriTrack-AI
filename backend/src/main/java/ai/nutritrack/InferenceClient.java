@@ -11,8 +11,8 @@ import org.springframework.core.io.ByteArrayResource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
-import org.springframework.http.client.MultipartBodyBuilder;
 import org.springframework.stereotype.Component;
+import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestClientResponseException;
@@ -26,25 +26,30 @@ class InferenceClient {
     private final RestClient client;
 
     InferenceClient(RestClient.Builder builder, @Value("${pilot.ai.base-url}") String baseUrl) {
-        var transport = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
+        var transport = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
+            .connectTimeout(Duration.ofSeconds(2)).build();
         var factory = new JdkClientHttpRequestFactory(transport);
         factory.setReadTimeout(Duration.ofSeconds(28));
         client = builder.baseUrl(baseUrl).requestFactory(factory).build();
     }
 
     AnalysisController.Draft analyze(String description, MultipartFile photo) {
-        var multipart = new MultipartBodyBuilder();
-        multipart.part("description", description);
+        var multipart = new LinkedMultiValueMap<String, Object>();
+        multipart.add("description", description);
         if (photo != null) {
             try {
-                multipart.part("photo", new ByteArrayResource(photo.getBytes()), MediaType.APPLICATION_OCTET_STREAM)
-                    .filename("meal-photo");
+                multipart.add("photo", new ByteArrayResource(photo.getBytes()) {
+                    @Override
+                    public String getFilename() {
+                        return "meal-photo";
+                    }
+                });
             } catch (IOException exception) {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Photo could not be read");
             }
         }
         var draft = exchange(() -> client.post().uri("/v1/vision/analyze")
-            .contentType(MediaType.MULTIPART_FORM_DATA).body(multipart.build())
+            .contentType(MediaType.MULTIPART_FORM_DATA).body(multipart)
             .retrieve().body(AnalysisController.Draft.class));
         if (draft == null || draft.name() == null || draft.name().isBlank() || draft.name().length() > 120
                 || draft.notes() == null || draft.notes().length() > 300
