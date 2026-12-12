@@ -134,6 +134,7 @@ def check_nutrition():
     assert summary["day"]["fatG"] is None
     assert summary["expenditureKcal"] == 1982
     assert summary["balanceKcal"] == -1752
+    request("/api/v1/assistant", "POST", json.dumps({"date": DAY, "topic": "MACROS"}).encode(), 503, headers)
     meal["fatG"] = 4
     assert request(MEALS + "/" + meal["id"], "PUT", json.dumps(meal).encode(), headers=headers) == meal
     assert request(path)["day"]["incomplete"] == 0
@@ -154,6 +155,7 @@ def main():
     listing = MEALS + "?date=" + DAY
     assert request("/api/v1/session") == {"authenticated": False}
     request(listing, expected=401)
+    request("/api/v1/assistant", "POST", expected=403)
     request("/api/v1/foods/barcodes/3017620422003", expected=401)
     login = urllib.parse.urlencode({
         "username": os.environ["PILOT_USERNAME"],

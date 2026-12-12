@@ -39,6 +39,10 @@ The originating device polls for the draft and can cancel the capture. This
 flow uses private HTTPS in deployment. Authenticated users can export their
 own profile and log records as JSON.
 
+The read-only nutrition assistant explains assisted summaries of logged
+intake, macros, estimated balance, and the seven-day pattern when Bedrock
+is enabled. It uses the same account-scoped daily AI quota as photo analysis.
+
 The operator can generate a one-time signup code under **Profile and daily
 calorie target**. Share it privately with the intended tester. Participants
 select **Sign up with invitation** and create their own email/password login.
@@ -59,7 +63,16 @@ uses the AWS SDK credential chain when `BEDROCK_MODEL_ID` is supplied. Photo
 analysis normalizes JPEG and PNG in Java and sends the resulting image directly
 to Bedrock. Photos and draft text are not persisted by the analysis endpoint.
 
-Remaining architecture work includes profiles and goals, nutrition catalog
-integration, Python vision experiments, richer training and trend features,
-voice/QR/barcode flows, and pilot operations. Complete a backup restore, test
-camera capture on a physical phone, and verify a real Bedrock call before release.
+## Public release gates
+
+The pilot uses invitations and short-lived server sessions. Before public
+registration, add email verification and password recovery, credential abuse
+controls, self-service account deletion, and a published privacy and retention
+policy. Test migration and restore from a pilot backup, and verify that
+monitoring and incident contacts are active. Confirm signup, dictation, photo
+capture, and the Bedrock assistant on the deployed host using physical devices.
+
+Additional architecture work includes USDA and curated Indian nutrition
+catalogs, private Python vision, richer activity and exercise logs, and the
+component-based expenditure method. QR capture currently uses polling and
+passes transient image bytes to the analysis service.

@@ -17,7 +17,8 @@ cleanup() {
 }
 trap cleanup EXIT
 destination="s3://$PILOT_BACKUP_BUCKET/backups/$test_db.dump"
-"${compose[@]}" exec -T --user postgres db pg_dump -U nutritrack -d nutritrack -Fc > "$dump"
+"${compose[@]}" exec -T --user postgres db pg_dump -U nutritrack -d nutritrack -Fc \
+    --exclude-table-data=public.capture_sessions > "$dump"
 aws s3 cp "$dump" "$destination" --region ap-south-1 --sse AES256 --only-show-errors
 aws s3 cp "$destination" "$download" --region ap-south-1 --only-show-errors
 cmp -s "$dump" "$download"

@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { create } from "./api";
 
 const display = (value) => value == null ? "—" : new Intl.NumberFormat().format(value);
 const optionalNumber = (data, field) => data.get(field) ? Number(data.get(field)) : null;
@@ -82,4 +83,43 @@ export function NutritionSummary({ result }) {
       </table>
     </details>}
   </>;
+}
+
+export function NutritionAssistant({ date, disabled, onSessionExpired }) {
+  const [answer, setAnswer] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function ask(event) {
+    event.preventDefault();
+    const topic = new FormData(event.currentTarget).get("topic");
+    setBusy(true);
+    setError("");
+    setAnswer("");
+    try {
+      const result = await create("/api/v1/assistant", { date, topic });
+      setAnswer(result.answer);
+    } catch (failure) {
+      if (failure.status === 401) onSessionExpired(failure.message);
+      else if (failure.status === 503) setError("The assistant is unavailable. Your nutrition summary is still available.");
+      else setError(failure.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <details className="entry">
+    <summary>Nutrition assistant</summary>
+    <form className="entry" onSubmit={ask}>
+      <label>What would you like explained?<select name="topic">
+        <option value="INTAKE">Logged calories</option>
+        <option value="MACROS">Logged macros</option>
+        <option value="ENERGY">Estimated energy balance</option>
+        <option value="HISTORY">Seven-day logging pattern</option>
+      </select></label>
+      <button className="secondary" disabled={busy || disabled || !date}>{busy ? "Preparing summary…" : "Explain my logs"}</button>
+    </form>
+    {answer && <p role="status">{answer}</p>}
+    {error && <p role="alert">{error}</p>}
+  </details>;
 }

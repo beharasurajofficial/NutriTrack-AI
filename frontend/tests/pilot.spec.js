@@ -104,7 +104,7 @@ test("confirms a photo draft, records fitness, and keeps user data out of offlin
   await expect(page.getByText("Packaged food draft.", { exact: false })).toBeVisible();
 
   await page.getByLabel("Describe a meal").clear();
-  await page.getByLabel("Meal photo").setInputFiles(
+  await page.locator("#root").getByLabel("Meal photo").setInputFiles(
     fileURLToPath(new URL("../public/icon-192.png", import.meta.url))
   );
   await page.getByRole("button", { name: "Estimate meal" }).click();

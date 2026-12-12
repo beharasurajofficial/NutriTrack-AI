@@ -6,7 +6,7 @@ export async function request(path, options = {}) {
       401: "Sign in to continue.",
       409: "This entry has already been submitted with different values.",
       413: "Choose a photo smaller than 8 MB.",
-      429: "Wait a few seconds before requesting another estimate.",
+      429: "The service is busy or you reached today’s request limit.",
       503: "AI is unavailable. You can still log a meal manually.",
     };
     throw Object.assign(new Error(messages[response.status] || "The request could not be completed."), {

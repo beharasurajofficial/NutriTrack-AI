@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { create, request, write } from "./api";
 import { BarcodeLookup, VoiceDescription } from "./CaptureTools";
-import { NutritionSettings, NutritionSummary } from "./Nutrition";
+import { NutritionAssistant, NutritionSettings, NutritionSummary } from "./Nutrition";
 import { RemoteCapture } from "./RemoteCapture";
 
 const api = "/api/v1";
@@ -199,6 +199,7 @@ function Dashboard({ onSignInRequired }) {
         <section className="card">
           <h2>Meals</h2>
           <NutritionSummary result={displayed?.nutrition} />
+          <NutritionAssistant key={date} date={date} disabled={busy} onSessionExpired={onSignInRequired} />
           <form onSubmit={(event) => submit(event, async (data) => {
             const input = new FormData();
             const description = String(data.get("description")).trim();

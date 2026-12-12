@@ -34,6 +34,12 @@ class AnalysisController {
         and notes (string up to 300 characters explaining portion uncertainty).
         For an unrecognizable portion, set kcal to null. Do not give medical advice.
         """;
+    private static final String ASSISTANT_PROMPT = """
+        Explain only the requested aspect of the supplied nutrition log summary.
+        Use concise plain text. Describe logged figures and estimates accurately,
+        mention incomplete data where relevant, and never invent missing data.
+        Do not offer prescriptions, diagnoses, calorie targets or treatment advice.
+        """;
     private final JdbcClient database;
     private final ObjectMapper json;
     private final String model;
@@ -93,13 +99,41 @@ class AnalysisController {
             content.add(ContentBlock.fromImage(ImageBlock.builder().format(ImageFormat.JPEG)
                 .source(ImageSource.fromBytes(SdkBytes.fromByteArray(photo))).build()));
         }
+        try {
+            return parseEstimate(invoke(PROMPT, content));
+        } catch (IOException exception) {
+            throw unavailable();
+        }
+    }
+
+    String explain(Principal principal, String topic, NutritionController.Dashboard summary) {
+        if (model.isEmpty()) {
+            throw unavailable();
+        }
+        if (!inFlight.tryAcquire()) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "An analysis is in progress");
+        }
+        try {
+            reserveAttempt(principal.getName());
+            String context = "Topic: " + topic + "\nData: " + json.writeValueAsString(summary);
+            String reply = invoke(ASSISTANT_PROMPT, java.util.List.of(ContentBlock.fromText(context))).strip();
+            if (reply.isEmpty() || reply.length() > 2400) throw unavailable();
+            return reply;
+        } catch (IOException exception) {
+            throw unavailable();
+        } finally {
+            inFlight.release();
+        }
+    }
+
+    private String invoke(String system, java.util.List<ContentBlock> content) {
         try (var client = BedrockRuntimeClient.builder().region(Region.of(region))
             .overrideConfiguration(config -> config.apiCallTimeout(Duration.ofSeconds(25))
                 .apiCallAttemptTimeout(Duration.ofSeconds(23)).retryPolicy(
                     software.amazon.awssdk.core.retry.RetryPolicy.none()))
             .build()) {
             var response = client.converse(request -> request.modelId(model)
-                .system(SystemContentBlock.fromText(PROMPT))
+                .system(SystemContentBlock.fromText(system))
                 .messages(Message.builder().role(ConversationRole.USER).content(content).build())
                 .inferenceConfig(config -> config.maxTokens(350).temperature(0.0f)));
             if (response.output() == null || response.output().message() == null) {
@@ -111,8 +145,8 @@ class AnalysisController {
                     output.append(block.text());
                 }
             }
-            return parseEstimate(output.toString());
-        } catch (SdkException | IOException exception) {
+            return output.toString();
+        } catch (SdkException exception) {
             throw unavailable();
         }
     }
