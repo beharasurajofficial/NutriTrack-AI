@@ -1,0 +1,80 @@
+# Mumbai private pilot deployment
+
+## Account inputs
+
+| Input | Required value |
+| --- | --- |
+| AWS account | Target account ID or alias, with the account ID resolved during preflight |
+| Bootstrap access | Existing AWS IAM Identity Center/SSO profile name or bootstrap role ARN, plus an authenticated short-lived session |
+| GitHub deployment | GitHub environment `pilot`, deploy role ARN, and the approved deployment ref or tag and reviewer. Keep the repository and pilot private |
+| Networking | Permission to create a dedicated VPC and subnet, or existing VPC and public subnet IDs approved for the pilot. Confirm the hostname and give access to update its DNS record or name the person who will make that change |
+| Bedrock | A Converse model ID or inference-profile ARN that accepts text and images from `ap-south-1`, and whether inference may leave Mumbai. Confirm any required provider entitlement in the target account |
+| Cost | Approved monthly amount and currency, budget alert recipient, and initial daily AI attempt quota. Default application quota is 10 attempts per account per UTC day |
+| Data and service | Pilot username, authorized participants, backup retention and recovery targets, and an operator to receive alerts. Use HTTPS and Secure cookies |
+
+Share identifiers and decisions only. Supply the login password through a
+password manager and put its Spring-compatible BCrypt hash and database
+password in AWS Secrets Manager. Never send access keys or secret values in
+chat. The app does not need a separate Bedrock API key.
+
+## IAM split
+
+- **One-time bootstrap operator.** Use an SSO role authorized to create or
+  approve the GitHub OIDC trust, CloudFormation stack and execution role, and
+  provision pilot EC2/VPC/EBS, ECR, S3, Secrets Manager, CloudWatch and AWS Budgets.
+  Scope `iam:PassRole` to the pilot CloudFormation execution role and the EC2
+  instance role as appropriate. If the DNS zone is in another account or
+  provider, establish separate DNS access.
+- **CloudFormation execution role.** Grant only the resource creation and
+  update actions required by the reviewed deployment template. The existing
+  template provisions media storage only. Final deploy permissions are
+  determined from the compute and operations resources once those are defined.
+- **GitHub deploy role.** Trust `token.actions.githubusercontent.com` with
+  audience `sts.amazonaws.com` and subject
+  `repo:beharasurajofficial/NutriTrack-AI:environment:pilot`. Protect that
+  environment with the approved ref and reviewer when supported. Allow ECR
+  authentication and push to the pilot repository, and only the chosen
+  rollout operation against the pilot stack or tagged host. Ordinary CI does
+  not assume this role.
+- **EC2 instance role.** Use Systems Manager for operator access and ECR pull
+  permissions for the pilot image repository. Give it
+  `secretsmanager:GetSecretValue` on the pilot secrets, and `kms:Decrypt`
+  on the associated key if using a customer-managed key. Enable IMDSv2 and
+  verify container credential access with the selected network and metadata
+  hop settings. Grant `bedrock:InvokeModel` on the approved foundation
+  model or inference profile and its required destination model ARNs.
+  Restrict CloudWatch writes to the pilot log group.
+- **Backup access.** Scope the backup job to put and restore objects in a
+  separate encrypted backup prefix, with list access constrained to that
+  prefix. Photo analysis currently sends normalized image bytes to Bedrock
+  and requires no S3 access. Grant scoped media object permissions only if
+  storing media is enabled later.
+
+## Settings and verification
+
+Set `AWS_REGION=ap-south-1`, `BEDROCK_MODEL_ID` to the approved ID, and
+`PILOT_AI_DAILY_LIMIT` to the agreed quota. Read `PILOT_USERNAME`,
+`PILOT_PASSWORD_HASH`, and the database connection settings from the pilot
+configuration and secrets. Set `PILOT_SECURE_COOKIE=true`. Current development
+Compose is intended for localhost only.
+
+Amazon Nova Lite via `apac.amazon.nova-lite-v1:0` is a candidate if you approve
+APAC routing. AWS lists geographic cross-Region inference from Mumbai for this
+model. If inference must stay in Mumbai or India, select a model or profile
+that satisfies that constraint and verify its destination ARNs before enabling it.
+
+Before inviting participants, validate the account and IAM identity, estimate
+costs for the instance and storage, verify the model with one text and one
+synthetic-image request, verify HTTPS and mobile installation, exercise manual
+logging with Bedrock disabled, and restore a test database backup. The current
+app has a single operator-provisioned account, so do not give multiple
+participants shared credentials.
+
+References:
+
+- [GitHub Actions OIDC trust for AWS](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws)
+- [AWS Bedrock Converse permissions and image handling](https://docs.aws.amazon.com/bedrock/latest/userguide/conversation-inference.html)
+- [AWS Bedrock regional model support](https://docs.aws.amazon.com/bedrock/latest/userguide/models-regions.html)
+- [Amazon Nova Lite model card](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-nova-lite.html)
+- [Checking cross-Region inference destinations](https://docs.aws.amazon.com/bedrock/latest/userguide/inference-profiles-support.html)
+- [AWS Systems Manager instance permissions](https://docs.aws.amazon.com/systems-manager/latest/userguide/setup-instance-permissions.html)

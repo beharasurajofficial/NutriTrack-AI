@@ -1,2 +1,41 @@
-# NutriTrack-AI
-NutriTrack AI – AI-powered nutrition, calorie and fitness tracking platform built with Java, Spring Boot, React and AWS.
+# NutriTrack AI
+
+The development pilot provides a same-origin React PWA with one
+operator-provisioned account, Spring Security sessions and CSRF protection, and
+PostgreSQL-backed meal, workout, and body-weight logs. Use synthetic data until
+the pilot release checks are complete.
+
+## Run the development slice
+
+Open the Codespace or use Docker Compose locally. Copy `.env.example` to `.env`,
+set a unique database password, and set the pilot username. Run
+`htpasswd -nBC 12 pilot` to generate a password hash interactively. Take the
+part after the username and colon, prepend `{bcrypt}`, and put the result in
+single quotes as the `PILOT_PASSWORD_HASH` value. Keep the password in your
+password manager.
+
+Run `docker compose up --build` and open port 8080 through the private Codespaces
+preview or at `http://localhost:8080`. Keep the Codespaces forwarded port private.
+Sign in, select a date, and add a meal manually or create an editable draft from
+text, a JPEG or PNG upload, or a compatible phone's rear-camera picker. Enter
+or review the calories before confirming. Fitness logs record activity duration
+and body weight. The PWA provides a reconnect screen when offline.
+
+## Verification and AWS
+
+CI exercises the containerized API against PostgreSQL and runs Chromium through
+draft confirmation, fitness logging, and offline behavior. Development Compose
+uses a loopback port with HTTP cookies. Its AI provider is the demo adapter,
+which supplies a draft name and leaves calories blank.
+
+The AWS deployment target is Mumbai (`ap-south-1`). See the
+[Mumbai deployment checklist](infrastructure/MUMBAI.md) for the role boundaries,
+pilot settings, and account information needed before deployment. The backend
+uses the AWS SDK credential chain when `BEDROCK_MODEL_ID` is supplied. Photo
+analysis normalizes JPEG and PNG in Java and sends the resulting image directly
+to Bedrock. Photos and draft text are not persisted by the analysis endpoint.
+
+Remaining architecture work includes profiles and goals, nutrition catalog
+integration, Python vision experiments, richer training and trend features,
+voice/QR/barcode flows, and pilot operations. Complete a backup restore, test
+camera capture on a physical phone, and verify a real Bedrock call before release.

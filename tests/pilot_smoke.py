@@ -1,0 +1,120 @@
+import http.cookiejar
+import json
+import os
+from pathlib import Path
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import uuid
+
+BASE = "http://127.0.0.1:8080"
+MEALS = "/api/v1/meals"
+DAY = "2026-12-12"
+CLIENT = urllib.request.build_opener(
+    urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())
+)
+
+
+def request(path, method="GET", body=None, expected=200, headers=None):
+    req = urllib.request.Request(BASE + path, body, headers or {}, method=method)
+    try:
+        response = CLIENT.open(req, timeout=5)
+    except urllib.error.HTTPError as error:
+        response = error
+    with response:
+        assert response.status == expected, (method, path, response.status, expected)
+        payload = response.read()
+        return json.loads(payload) if payload and expected == 200 else None
+
+
+def csrf():
+    token = request("/api/v1/csrf")
+    return {token["headerName"]: token["token"]}
+
+
+def multipart(description="", photo=None):
+    boundary = uuid.uuid4().hex
+    data = (
+        f'--{boundary}\r\nContent-Disposition: form-data; name="description"\r\n\r\n'
+        f'{description}\r\n'
+    ).encode()
+    if photo is not None:
+        data += (
+            f'--{boundary}\r\nContent-Disposition: form-data; name="photo"; filename="meal.png"\r\n'
+            'Content-Type: image/png\r\n\r\n'
+        ).encode() + photo + b'\r\n'
+    return data + f'--{boundary}--\r\n'.encode(), {
+        **csrf(), "Content-Type": "multipart/form-data; boundary=" + boundary
+    }
+
+
+def check_analysis():
+    path = "/api/v1/analyses"
+    body, headers = multipart(description="Dal and rice")
+    assert request(path, "POST", body, headers=headers) == {
+        "name": "Dal and rice", "kcal": None, "notes": "", "source": "mock"
+    }
+    photo = Path("frontend/public/icon-192.png").read_bytes()
+    body, headers = multipart(photo=photo)
+    assert request(path, "POST", body, headers=headers)["name"] == "Meal photo"
+    body, headers = multipart(photo=b"not an image")
+    request(path, "POST", body, 400, headers)
+    body, headers = multipart()
+    request(path, "POST", body, 400, headers)
+
+
+def check_fitness():
+    for endpoint, fields, invalid in [
+        ("/api/v1/workouts", {"activity": "Walking", "minutes": 40}, {"minutes": 0}),
+        ("/api/v1/weights", {"kg": 70.25}, {"kg": -1}),
+    ]:
+        entry = {"id": str(uuid.uuid4()), "date": DAY, **fields}
+        body = json.dumps(entry).encode()
+        headers = {**csrf(), "Content-Type": "application/json"}
+        assert request(endpoint, "POST", body, headers=headers) == entry
+        assert request(endpoint, "POST", body, headers=headers) == entry
+        request(endpoint, "POST", json.dumps({**entry, **invalid}).encode(), 400, headers)
+        listing = endpoint + "?date=" + DAY
+        assert request(listing) == [entry]
+        request(endpoint + "/" + entry["id"], "DELETE", expected=204, headers=csrf())
+        assert request(listing) == []
+
+
+def main():
+    for _ in range(60):
+        try:
+            csrf()
+            break
+        except (OSError, AssertionError):
+            time.sleep(1)
+    else:
+        raise RuntimeError("Pilot API did not start")
+
+    listing = MEALS + "?date=" + DAY
+    request(listing, expected=401)
+    login = urllib.parse.urlencode({
+        "username": os.environ["PILOT_USERNAME"],
+        "password": os.environ["PILOT_PASSWORD"],
+    }).encode()
+    request("/login", "POST", login, 204, {
+        **csrf(), "Content-Type": "application/x-www-form-urlencoded"
+    })
+    meal = {"id": str(uuid.uuid4()), "date": DAY, "name": "Dal", "kcal": 230.5}
+    body = json.dumps(meal).encode()
+    request(MEALS, "POST", body, 403, {"Content-Type": "application/json"})
+    headers = {**csrf(), "Content-Type": "application/json"}
+    assert request(MEALS, "POST", body, headers=headers) == meal
+    assert request(MEALS, "POST", body, headers=headers) == meal
+    request(MEALS, "POST", json.dumps({**meal, "kcal": 1}).encode(), 409, headers)
+    assert request(listing) == [meal]
+    request(MEALS + "/" + meal["id"], "DELETE", expected=204, headers=csrf())
+    assert request(listing) == []
+    check_analysis()
+    check_fitness()
+    request("/logout", "POST", expected=204, headers=csrf())
+    request(listing, expected=401)
+
+
+if __name__ == "__main__":
+    main()
