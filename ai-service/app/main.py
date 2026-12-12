@@ -1,0 +1,88 @@
+from datetime import date as CalendarDate
+from typing import Annotated, Literal
+
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from pydantic import BaseModel, ConfigDict, Field, FiniteFloat
+from starlette.concurrency import run_in_threadpool
+
+from .images import MAX_PHOTO_BYTES, InvalidPhoto, prepare_photo
+from .inference import InferenceUnavailable, draft_meal, explain
+
+app = FastAPI(title="NutriTrack internal AI", version="1.0.0", docs_url=None, redoc_url=None)
+
+
+class MealDraft(BaseModel):
+    name: str
+    kcal: FiniteFloat | None
+    notes: str
+    source: Literal["mock", "bedrock"]
+
+
+class DayTotal(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    date: CalendarDate
+    meals: int
+    kcal: FiniteFloat
+    proteinG: FiniteFloat | None = None
+    carbsG: FiniteFloat | None = None
+    fatG: FiniteFloat | None = None
+    incomplete: int
+
+
+class NutritionSummary(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    day: DayTotal
+    history: list[DayTotal] = Field(max_length=7)
+    calorieTarget: int | None = None
+    remainingKcal: FiniteFloat | None = None
+    expenditureKcal: FiniteFloat | None = None
+    balanceKcal: FiniteFloat | None = None
+    proteinTargetG: int | None = None
+    carbsTargetG: FiniteFloat | None = None
+    fatTargetG: int | None = None
+
+
+class AssistantRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    topic: Literal["INTAKE", "MACROS", "ENERGY", "HISTORY"]
+    summary: NutritionSummary
+
+
+class AssistantReply(BaseModel):
+    answer: str
+
+
+@app.get("/health")
+def health() -> dict:
+    return {"status": "ok"}
+
+
+@app.post("/v1/vision/analyze", response_model=MealDraft)
+async def analyze(
+    description: Annotated[str, Form(max_length=500)] = "",
+    photo: Annotated[UploadFile | None, File()] = None,
+) -> dict:
+    description = description.strip()
+    normalized, quality_note = None, ""
+    if photo is not None:
+        raw = await photo.read(MAX_PHOTO_BYTES + 1)
+        if len(raw) > MAX_PHOTO_BYTES:
+            raise HTTPException(413, "Photo is larger than 8 MB")
+        try:
+            normalized, quality_note = await run_in_threadpool(prepare_photo, raw)
+        except InvalidPhoto as exc:
+            raise HTTPException(400, str(exc)) from exc
+    if not description and normalized is None:
+        raise HTTPException(400, "Provide a description or photo")
+    try:
+        return await run_in_threadpool(draft_meal, description, normalized, quality_note)
+    except InferenceUnavailable as exc:
+        raise HTTPException(503, "Meal estimate unavailable") from exc
+
+
+@app.post("/v1/assistant", response_model=AssistantReply)
+def assistant(body: AssistantRequest) -> dict:
+    try:
+        return {"answer": explain(body.topic, body.summary.model_dump(mode="json"))}
+    except InferenceUnavailable as exc:
+        raise HTTPException(503, "Nutrition assistant unavailable") from exc

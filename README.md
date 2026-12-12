@@ -5,6 +5,21 @@ and invitation-only registration, Spring Security sessions and CSRF protection, 
 PostgreSQL-backed meal, workout, and body-weight logs. Use synthetic data until
 the pilot release checks are complete.
 
+## Service architecture
+
+| Component | Stack | Responsibility |
+| --- | --- | --- |
+| `frontend/` | React, Vite, Node.js 22 | Installable browser UI served by Java on the same origin as the API |
+| `backend/` | Java 21, Spring Boot, Spring Security, Maven | Public API, authentication, ownership, quotas, meal confirmation, fitness and nutrition rules |
+| `ai-service/` | Python 3.12, FastAPI, Pillow, OpenCV, Boto3 | Private vision and assistant API. Validates and normalizes photos, calls Bedrock, and validates candidate results |
+| PostgreSQL | PostgreSQL 17, Flyway | Business records and capture state, written by Java |
+
+The browser reaches the Java service. Java sends meal inputs or account-scoped
+numeric summaries to the AI service over an internal network. Python has no
+database connection, browser cookies, or user IDs. The Java service validates
+the AI contract again before returning an editable draft. The app keeps
+manual logging available during AI downtime.
+
 ## Run the development slice
 
 Open the Codespace or use Docker Compose locally. Copy `.env.example` to `.env`,
@@ -51,17 +66,19 @@ profile. Keep the operator username stable so its existing logs stay accessible.
 
 ## Verification and AWS
 
-CI exercises the containerized API against PostgreSQL and runs Chromium through
-draft confirmation, fitness logging, and offline behavior. Development Compose
+CI runs pytest for the Python service, exercises the containerized API against
+PostgreSQL and FastAPI, and runs Chromium through draft confirmation, cross-device
+capture, fitness logging, and offline behavior. It also stops the AI service
+and checks that manual logging remains available. Development Compose
 uses a loopback port with HTTP cookies. Its AI provider is the demo adapter,
 which supplies a draft name and leaves calories blank.
 
-The AWS deployment target is Mumbai (`ap-south-1`). See the
-[Mumbai deployment checklist](infrastructure/MUMBAI.md) for the role boundaries,
-pilot settings, and account information needed before deployment. The backend
-uses the AWS SDK credential chain when `BEDROCK_MODEL_ID` is supplied. Photo
-analysis normalizes JPEG and PNG in Java and sends the resulting image directly
-to Bedrock. Photos and draft text are not persisted by the analysis endpoint.
+The existing EC2 pilot host is in `us-east-1`. The stack uses Mumbai
+(`ap-south-1`) for ECR and the Bedrock entry point. The
+[deployment checklist](infrastructure/MUMBAI.md) covers promotion of the Java
+and Python image digests. Python uses the AWS credential chain when
+`BEDROCK_MODEL_ID` is supplied. Image bytes are transient. QR capture stores
+only the bounded draft and short-lived status.
 
 ## Public release gates
 
@@ -72,7 +89,6 @@ policy. Test migration and restore from a pilot backup, and verify that
 monitoring and incident contacts are active. Confirm signup, dictation, photo
 capture, and the Bedrock assistant on the deployed host using physical devices.
 
-Additional architecture work includes USDA and curated Indian nutrition
-catalogs, private Python vision, richer activity and exercise logs, and the
-component-based expenditure method. QR capture currently uses polling and
-passes transient image bytes to the analysis service.
+Additional architecture work includes the USDA and curated Indian nutrition
+catalogs, richer activity and exercise logs, the component-based expenditure
+method, and CDK-managed infrastructure. QR capture currently uses polling.

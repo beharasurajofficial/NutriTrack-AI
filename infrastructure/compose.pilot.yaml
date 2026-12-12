@@ -12,6 +12,7 @@ services:
         target: postgres_password
     volumes:
       - pilot-db:/var/lib/postgresql/data
+    networks: [data]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U nutritrack -d nutritrack"]
       interval: 5s
@@ -26,8 +27,7 @@ services:
       SPRING_CONFIG_IMPORT: configtree:/run/secrets/
       PILOT_USERNAME: ${PILOT_USERNAME:-pilot}
       PILOT_SECURE_COOKIE: "true"
-      AWS_REGION: ap-south-1
-      BEDROCK_MODEL_ID: ${BEDROCK_MODEL_ID-apac.amazon.nova-lite-v1:0}
+      AI_SERVICE_URL: http://ai-service:8000
       PILOT_AI_DAILY_LIMIT: ${PILOT_AI_DAILY_LIMIT:-10}
     secrets:
       - source: postgres_password
@@ -36,6 +36,7 @@ services:
         target: PILOT_PASSWORD_HASH
     ports:
       - "127.0.0.1:8080:8080"
+    networks: [edge, data, inference]
     depends_on:
       db:
         condition: service_healthy
@@ -48,6 +49,36 @@ services:
         awslogs-group: /nutritrack/pilot
         awslogs-create-group: "false"
         mode: non-blocking
+  ai-service:
+    image: ${PILOT_AI_IMAGE:?Set the approved AI ECR image digest}
+    restart: unless-stopped
+    environment:
+      AWS_REGION: ap-south-1
+      BEDROCK_MODEL_ID: ${BEDROCK_MODEL_ID-apac.amazon.nova-lite-v1:0}
+    networks: [inference, ai-egress]
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=2).close()"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: awslogs
+      options:
+        awslogs-region: ap-south-1
+        awslogs-group: /nutritrack/pilot
+        awslogs-create-group: "false"
+        mode: non-blocking
+networks:
+  edge:
+  data:
+    internal: true
+  inference:
+    internal: true
+  ai-egress:
 volumes:
   pilot-db:
 secrets:

@@ -166,6 +166,14 @@ def main():
         **csrf(), "Content-Type": "application/x-www-form-urlencoded"
     })
     assert request("/api/v1/session") == {"authenticated": True}
+    if os.environ.get("PILOT_TEST_AI_OFFLINE") == "1":
+        body, headers = multipart(description="Dal and rice")
+        request("/api/v1/analyses", "POST", body, 503, headers)
+        meal = {"id": str(uuid.uuid4()), "date": DAY, "name": "AI-offline manual meal", "kcal": 123}
+        headers = {**csrf(), "Content-Type": "application/json"}
+        assert request(MEALS, "POST", json.dumps(meal).encode(), headers=headers) == meal
+        request(MEALS + "/" + meal["id"], "DELETE", expected=204, headers=csrf())
+        return
     request("/api/v1/foods/barcodes/3017620422004", expected=400)
     meal = {"id": str(uuid.uuid4()), "date": DAY, "name": "Dal", "kcal": 230.5}
     body = json.dumps(meal).encode()

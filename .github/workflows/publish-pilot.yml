@@ -23,15 +23,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Build the release image
-        run: docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -f backend/Dockerfile -t "nutritrack:$GITHUB_SHA" .
+      - name: Build the release images
+        run: |
+          docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -f backend/Dockerfile -t "nutritrack:$GITHUB_SHA" .
+          docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "nutritrack:ai-$GITHUB_SHA" ai-service
       - name: Assume the pilot ECR publishing role
         uses: aws-actions/configure-aws-credentials@v4
         with:
           aws-region: ${{ env.AWS_REGION }}
           role-to-assume: ${{ env.AWS_ROLE_ARN }}
           role-duration-seconds: 900
-      - name: Publish image by commit and report its digest
+      - name: Publish images by commit and report digests
         shell: bash
         run: |
           set -euo pipefail
@@ -39,8 +41,12 @@ jobs:
           registry="$account.dkr.ecr.$AWS_REGION.amazonaws.com"
           repository="$registry/$ECR_REPOSITORY"
           aws ecr get-login-password | docker login --username AWS --password-stdin "$registry"
-          docker tag "nutritrack:$GITHUB_SHA" "$repository:$GITHUB_SHA"
-          docker push "$repository:$GITHUB_SHA" | tee "$RUNNER_TEMP/pilot-ecr-push.log"
-          digest="$(sed -nE 's/.*digest: (sha256:[a-f0-9]{64}) .*/\1/p' "$RUNNER_TEMP/pilot-ecr-push.log" | tail -1)"
-          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
-          printf 'Image to review and promote: `%s@%s`\n' "$repository" "$digest" >> "$GITHUB_STEP_SUMMARY"
+          for entry in "PILOT_IMAGE:$GITHUB_SHA" "PILOT_AI_IMAGE:ai-$GITHUB_SHA"; do
+            variable="${entry%%:*}"
+            tag="${entry#*:}"
+            docker tag "nutritrack:$tag" "$repository:$tag"
+            docker push "$repository:$tag" | tee "$RUNNER_TEMP/pilot-ecr-push.log"
+            digest="$(sed -nE 's/.*digest: (sha256:[a-f0-9]{64}) .*/\1/p' "$RUNNER_TEMP/pilot-ecr-push.log" | tail -1)"
+            [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+            printf '%s=`%s@%s`\n' "$variable" "$repository" "$digest" >> "$GITHUB_STEP_SUMMARY"
+          done
