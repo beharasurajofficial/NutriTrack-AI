@@ -106,6 +106,10 @@ def check_accounts(operator_login):
     headers = {**csrf(), "Content-Type": "application/json"}
     assert request("/api/v1/profile", "PUT", json.dumps(profile).encode(), headers=headers) == profile
     assert request("/api/v1/profile") == profile
+    exported = request("/api/v1/account/export")
+    assert exported["account"] == email and exported["profile"] == profile
+    assert exported["meals"] == []
+    assert set(exported) == {"version", "account", "profile", "nutritionGoals", "meals", "workouts", "weights"}
     request("/logout", "POST", expected=204, headers=csrf())
     request("/login", "POST", operator_login, 204, {
         **csrf(), "Content-Type": "application/x-www-form-urlencoded"

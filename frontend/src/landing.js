@@ -84,11 +84,19 @@ document.getElementById("show-sign-in").addEventListener("click", () => {
   signIn.querySelector("input").focus();
 });
 
-request("/api/v1/session", { signal: initialSession.signal }).then(({ authenticated }) => {
-  if (authenticated && !initialSession.signal.aborted) return showDashboard();
-}).catch((failure) => {
-  if (!initialSession.signal.aborted) showStatus(failure.message, true);
-});
+const captureToken = new URLSearchParams(location.hash.slice(1)).get("capture");
+if (captureToken !== null) {
+  history.replaceState(null, "", location.pathname + location.search);
+  signIn.hidden = true;
+  import("./phoneCapture").then(({ startPhoneCapture }) => startPhoneCapture(captureToken))
+    .catch(() => showStatus("Photo capture could not load. Create a new code on the original device.", true));
+} else {
+  request("/api/v1/session", { signal: initialSession.signal }).then(({ authenticated }) => {
+    if (authenticated && !initialSession.signal.aborted) return showDashboard();
+  }).catch((failure) => {
+    if (!initialSession.signal.aborted) showStatus(failure.message, true);
+  });
+}
 
 if ("serviceWorker" in navigator && window.isSecureContext) {
   navigator.serviceWorker.register("/sw.js").catch(() => {});

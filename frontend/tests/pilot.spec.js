@@ -13,6 +13,35 @@ test("renders the heading and sign-in without JavaScript", async ({ browser }) =
   }
 });
 
+test("pairs an unsigned phone, receives one photo, and rejects redemption replay", async ({ browser, page }) => {
+  await page.goto("http://localhost:8080");
+  await page.getByLabel("Username").fill(process.env.PILOT_USERNAME);
+  await page.locator("#sign-in").getByLabel("Password").fill(process.env.PILOT_PASSWORD);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByText("Use your phone camera", { exact: true }).click();
+  await page.getByRole("button", { name: "Create phone capture code" }).click();
+  const link = page.getByRole("link", { name: "Open phone capture link" });
+  await expect(link).toBeVisible();
+  const url = await link.getAttribute("href");
+  const phone = await browser.newContext();
+  try {
+    const camera = await phone.newPage();
+    await camera.goto(url);
+    await camera.getByLabel("Meal photo").setInputFiles(
+      fileURLToPath(new URL("../public/icon-192.png", import.meta.url))
+    );
+    expect(new URL(camera.url()).hash).toBe("");
+    await camera.getByRole("button", { name: "Send photo" }).click();
+    await expect(camera.getByText("Photo sent.", { exact: false })).toBeVisible();
+    await page.getByRole("button", { name: "Review phone photo draft" }).click();
+    await expect(page.getByLabel("Food", { exact: true })).toHaveValue("Meal photo");
+    await camera.goto(url);
+    await expect(camera.getByText("This link expired or was already used.", { exact: false })).toBeVisible();
+  } finally {
+    await phone.close();
+  }
+});
+
 test("loads only the public entry script and session probe when signed out", async ({ page, request }) => {
   const scripts = [];
   const apiPaths = [];

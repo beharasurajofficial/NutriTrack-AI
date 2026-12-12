@@ -33,6 +33,12 @@ macro data. Nutrition settings support optional macro targets and one daily
 expenditure method at a time. The adult estimate uses the latest weight
 available for the selected date and includes typical activity.
 
+Use **Use your phone camera** on a signed-in device to generate a one-time QR
+code for a second device. The phone can submit one photo without account access.
+The originating device polls for the draft and can cancel the capture. This
+flow uses private HTTPS in deployment. Authenticated users can export their
+own profile and log records as JSON.
+
 The operator can generate a one-time signup code under **Profile and daily
 calorie target**. Share it privately with the intended tester. Participants
 select **Sign up with invitation** and create their own email/password login.

@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { create, request, write } from "./api";
 import { BarcodeLookup, VoiceDescription } from "./CaptureTools";
 import { NutritionSettings, NutritionSummary } from "./Nutrition";
+import { RemoteCapture } from "./RemoteCapture";
 
 const api = "/api/v1";
 const localTime = new Date();
@@ -146,6 +147,7 @@ function Dashboard({ onSignInRequired }) {
   }
   return <>
     <div className="dashboard-actions">
+      <a href="/api/v1/account/export">Export my data</a>
       <button className="secondary" disabled={busy} onClick={() => run(async () => {
         await write("/logout");
         onSignInRequired();
@@ -216,6 +218,7 @@ function Dashboard({ onSignInRequired }) {
             <button className="secondary" disabled={busy}>Estimate meal</button>
           </form>
           <BarcodeLookup disabled={busy} onDraft={useDraft} onSessionExpired={onSignInRequired} />
+          <RemoteCapture disabled={busy} onDraft={useDraft} onSessionExpired={onSignInRequired} />
           {draft && <p className="notice" role="status">{{
             mock: "Demo draft. Enter your own calorie estimate.",
             barcode: "Packaged food draft.",
