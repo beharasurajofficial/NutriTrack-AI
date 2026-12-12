@@ -125,6 +125,7 @@ def main():
         raise RuntimeError("Pilot API did not start")
 
     listing = MEALS + "?date=" + DAY
+    assert request("/api/v1/session") == {"authenticated": False}
     request(listing, expected=401)
     login = urllib.parse.urlencode({
         "username": os.environ["PILOT_USERNAME"],
@@ -133,6 +134,7 @@ def main():
     request("/login", "POST", login, 204, {
         **csrf(), "Content-Type": "application/x-www-form-urlencoded"
     })
+    assert request("/api/v1/session") == {"authenticated": True}
     meal = {"id": str(uuid.uuid4()), "date": DAY, "name": "Dal", "kcal": 230.5}
     body = json.dumps(meal).encode()
     request(MEALS, "POST", body, 403, {"Content-Type": "application/json"})
@@ -148,6 +150,7 @@ def main():
     check_accounts(login)
     request("/logout", "POST", expected=204, headers=csrf())
     request(listing, expected=401)
+    assert request("/api/v1/session") == {"authenticated": False}
 
 
 if __name__ == "__main__":

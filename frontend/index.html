@@ -9,7 +9,31 @@
     <title>NutriTrack AI</title>
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.jsx"></script>
+    <main>
+      <h1>NutriTrack AI</h1>
+      <p id="auth-status" class="notice" role="status" hidden></p>
+      <section id="sign-in" class="card sign-in">
+        <h2>Pilot sign-in</h2>
+        <form method="post" action="/login">
+          <label>Username<input name="username" autocomplete="username" required></label>
+          <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+          <button>Sign in</button>
+        </form>
+        <button id="show-registration" class="secondary entry-toggle" type="button">Sign up with invitation</button>
+      </section>
+      <section id="registration" class="card sign-in" hidden>
+        <h2>Create pilot account</h2>
+        <form method="post" action="/api/v1/auth/register">
+          <label>Email<input name="email" type="email" autocomplete="email" maxlength="254" required></label>
+          <label>Invitation code<input name="code" autocomplete="off" maxlength="64" required></label>
+          <label>Password<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="72" required></label>
+          <button>Create account</button>
+        </form>
+        <button id="show-sign-in" class="secondary entry-toggle" type="button">Back to sign-in</button>
+      </section>
+      <div id="root" hidden></div>
+      <noscript>Enable JavaScript to sign in and use your logs.</noscript>
+    </main>
+    <script type="module" src="/src/landing.js"></script>
   </body>
 </html>

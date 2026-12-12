@@ -40,6 +40,11 @@ class AccountController {
         return new Account(principal.getName().equals(operator));
     }
 
+    @GetMapping("/session")
+    SessionStatus session(Principal principal) {
+        return new SessionStatus(principal != null);
+    }
+
     @PostMapping("/invites")
     Invite invite(Principal principal) {
         if (!principal.getName().equals(operator)) {
@@ -111,6 +116,7 @@ class AccountController {
     void invalidInput() {}
 
     record Account(boolean operator) {}
+    record SessionStatus(boolean authenticated) {}
     record Invite(String code) {}
     record Registration(@NotBlank @Email @Size(max=254) String email,
                         @NotBlank @Size(min=12, max=72) String password,

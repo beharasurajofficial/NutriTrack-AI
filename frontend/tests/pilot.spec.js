@@ -1,6 +1,45 @@
 import { expect, test } from "@playwright/test";
 import { fileURLToPath } from "node:url";
 
+test("renders the heading and sign-in without JavaScript", async ({ browser }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false });
+  try {
+    const page = await context.newPage();
+    await page.goto("http://localhost:8080");
+    await expect(page.getByRole("heading", { name: "NutriTrack AI" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Pilot sign-in" })).toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
+test("loads only the public entry script and session probe when signed out", async ({ page, request }) => {
+  const scripts = [];
+  const apiPaths = [];
+  page.on("request", (entry) => {
+    const path = new URL(entry.url()).pathname;
+    if (entry.resourceType() === "script" && path.startsWith("/assets/")) scripts.push(path);
+    if (path.startsWith("/api/v1/")) apiPaths.push(path);
+  });
+  const sessionResponse = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/v1/session");
+  const document = await page.goto("http://localhost:8080");
+  const session = await sessionResponse;
+  expect(await session.json()).toEqual({ authenticated: false });
+  expect(apiPaths).toEqual(["/api/v1/session"]);
+  expect(scripts).toHaveLength(1);
+  const stylesheet = await page.locator('link[rel="stylesheet"]').getAttribute("href");
+  for (const assetPath of [...scripts, stylesheet]) {
+    const response = await request.get(new URL(assetPath, page.url()).href);
+    expect(response.ok()).toBeTruthy();
+    const cache = response.headers()["cache-control"];
+    expect(cache).toContain("public");
+    expect(cache).toContain("immutable");
+    expect(cache).toContain("max-age=31536000");
+  }
+  expect(document.headers()["cache-control"]).toContain("no-store");
+  expect(session.headers()["cache-control"]).toContain("no-store");
+});
+
 test("confirms a photo draft, records fitness, and keeps user data out of offline caches", async ({ page, context }) => {
   await page.goto("http://localhost:8080");
   await page.getByLabel("Username").fill(process.env.PILOT_USERNAME);

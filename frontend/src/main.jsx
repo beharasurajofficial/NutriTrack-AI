@@ -1,15 +1,13 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { create, request, write } from "./api";
-import "./style.css";
 
 const api = "/api/v1";
 const localTime = new Date();
 const today = new Date(localTime.getTime() - localTime.getTimezoneOffset() * 60_000)
   .toISOString().slice(0, 10);
 
-function App() {
-  const [signedIn, setSignedIn] = useState(null);
+function Dashboard({ onSignInRequired }) {
   const [date, setDate] = useState(today);
   const [logs, setLogs] = useState(null);
   const [refresh, setRefresh] = useState(0);
@@ -19,7 +17,6 @@ function App() {
   const [name, setName] = useState("");
   const [kcal, setKcal] = useState("");
   const [captureType, setCaptureType] = useState("file");
-  const [registering, setRegistering] = useState(false);
   const [account, setAccount] = useState(null);
   const [profile, setProfile] = useState(null);
   const [invite, setInvite] = useState("");
@@ -27,7 +24,6 @@ function App() {
   const pending = useRef({});
 
   useEffect(() => {
-    if (!signedIn) return;
     const controller = new AbortController();
     const options = { signal: controller.signal };
     Promise.all([request(api + "/account", options), request(api + "/profile", options)])
@@ -36,13 +32,15 @@ function App() {
         setAccount(identity);
         setProfile(settings);
       }).catch((failure) => {
-        if (!controller.signal.aborted) setError(failure.message);
+        if (controller.signal.aborted) return;
+        if (failure.status === 401) onSignInRequired(failure.message);
+        else setError(failure.message);
       });
     return () => controller.abort();
-  }, [signedIn]);
+  }, [onSignInRequired]);
 
   useEffect(() => {
-    if (!date || signedIn === false) return;
+    if (!date) return;
     const controller = new AbortController();
     const suffix = "?" + new URLSearchParams({ date });
     Promise.all(["meals", "workouts", "weights", "weights/trend"].map((type) =>
@@ -50,28 +48,14 @@ function App() {
     )).then(([meals, workouts, weights, weightTrend]) => {
       if (controller.signal.aborted) return;
       setLogs({ date, meals, workouts, weights, weightTrend });
-      setSignedIn(true);
     }).catch((failure) => {
       if (controller.signal.aborted) return;
       if (failure.status === 401) {
-        clearPrivateData();
-        setSignedIn(false);
+        onSignInRequired(failure.message);
       } else setError(failure.message);
     });
     return () => controller.abort();
-  }, [date, refresh, signedIn]);
-
-  function clearPrivateData() {
-    setLogs(null);
-    setDraft(null);
-    setName("");
-    setKcal("");
-    setAccount(null);
-    setProfile(null);
-    setInvite("");
-    setNotice("");
-    pending.current = {};
-  }
+  }, [date, refresh, onSignInRequired]);
 
   async function run(operation) {
     setBusy(true);
@@ -81,8 +65,8 @@ function App() {
       await operation();
     } catch (failure) {
       if (failure.status === 401) {
-        setSignedIn(false);
-        clearPrivateData();
+        onSignInRequired(failure.message);
+        return;
       }
       setError(failure.message);
     } finally {
@@ -116,48 +100,15 @@ function App() {
 
   const displayed = logs?.date === date ? logs : null;
   const total = displayed?.meals.reduce((sum, meal) => sum + Math.round(meal.kcal * 100), 0) ?? 0;
-  return <main>
-    <header><h1>NutriTrack AI</h1>{signedIn &&
+  return <>
+    <div className="dashboard-actions">
       <button className="secondary" disabled={busy} onClick={() => run(async () => {
         await write("/logout");
-        clearPrivateData();
-        setSignedIn(false);
-      })}>Sign out</button>}</header>
+        onSignInRequired();
+      })}>Sign out</button>
+    </div>
     {error && <p role="alert" className="notice">{error}</p>}
     {notice && <p role="status" className="notice">{notice}</p>}
-    {signedIn === null && <button className="secondary" onClick={() => setRefresh((count) => count + 1)}>Reload logs</button>}
-    {signedIn === false && <section className="card sign-in"><h2>{registering ? "Create pilot account" : "Pilot sign-in"}</h2>
-      {registering ? <form onSubmit={(event) => submit(event, async (data) => {
-        try {
-          await create(api + "/auth/register", Object.fromEntries(data));
-        } catch (failure) {
-          if (failure.status === 400) throw new Error("Check the invitation code and password requirements.");
-          if (failure.status === 409) throw new Error("This email already has a pilot account.");
-          throw failure;
-        }
-        setRegistering(false);
-        setNotice("Account created. Sign in with your email and password.");
-      })}>
-        <label>Email<input name="email" type="email" autoComplete="email" maxLength={254} required /></label>
-        <label>Invitation code<input name="code" autoComplete="off" maxLength={64} required /></label>
-        <label>Password<input name="password" type="password" autoComplete="new-password" minLength={12} maxLength={72} required /></label>
-        <button disabled={busy}>Create account</button>
-      </form> : <form onSubmit={(event) => submit(event, async (data, form) => {
-        form.reset();
-        await write("/login", { body: new URLSearchParams(data) });
-        setSignedIn(true);
-      })}>
-        <label>Username<input name="username" autoComplete="username" required /></label>
-        <label>Password<input name="password" type="password" autoComplete="current-password" required /></label>
-        <button disabled={busy}>Sign in</button>
-      </form>}
-      <button className="secondary entry-toggle" disabled={busy} onClick={() => {
-        setError("");
-        setNotice("");
-        setRegistering(!registering);
-      }}>{registering ? "Back to sign-in" : "Sign up with invitation"}</button>
-    </section>}
-    {signedIn && <>
       {profile && <details className="card profile-card" open={!profile.displayName}>
         <summary>Profile and daily calorie target</summary>
         <form className="entry" onSubmit={(event) => submit(event, async (data) => {
@@ -254,8 +205,7 @@ function App() {
           <WeightTrend points={displayed?.weightTrend} />
         </section>
       </div>
-    </>}
-  </main>;
+  </>;
 }
 
 function WeightTrend({ points }) {
@@ -283,7 +233,8 @@ function LogList({ records, kind, busy, remove, describe }) {
   </li>)}</ul>;
 }
 
-createRoot(document.getElementById("root")).render(<App />);
-if ("serviceWorker" in navigator && window.isSecureContext) {
-  navigator.serviceWorker.register("/sw.js").catch(() => {});
+export function mountDashboard(element, onSignInRequired) {
+  const root = createRoot(element);
+  root.render(<Dashboard onSignInRequired={onSignInRequired} />);
+  return () => root.unmount();
 }
