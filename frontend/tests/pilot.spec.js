@@ -41,11 +41,39 @@ test("loads only the public entry script and session probe when signed out", asy
 });
 
 test("confirms a photo draft, records fitness, and keeps user data out of offline caches", async ({ page, context }) => {
+  await page.addInitScript(() => {
+    window.SpeechRecognition = class {
+      start() {
+        queueMicrotask(() => {
+          this.onresult?.({ results: [[{ transcript: "rice and lentils" }]] });
+          this.onend?.();
+        });
+      }
+      stop() { this.onend?.(); }
+      abort() { this.onend?.(); }
+    };
+  });
+  await page.route("**/api/v1/foods/barcodes/3017620422003", (route) => route.fulfill({
+    json: { name: "Example spread", kcalPer100: 500, proteinPer100: 5, carbsPer100: 50, fatPer100: 30 },
+  }));
   await page.goto("http://localhost:8080");
   await page.getByLabel("Username").fill(process.env.PILOT_USERNAME);
   await page.locator("#sign-in").getByLabel("Password").fill(process.env.PILOT_PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
 
+  await page.getByRole("button", { name: "Dictate meal description" }).click();
+  await expect(page.getByLabel("Describe a meal")).toHaveValue("rice and lentils");
+  await page.getByText("Packaged food barcode", { exact: true }).click();
+  await page.getByLabel("Barcode number").fill("3017620422003");
+  await page.getByRole("button", { name: "Look up barcode" }).click();
+  await expect(page.getByText("Example spread")).toBeVisible();
+  await page.getByLabel("Portion in the label’s unit (g or mL)").fill("25");
+  await page.getByRole("button", { name: "Use product in meal draft" }).click();
+  await expect(page.getByLabel("Calories (kcal)")).toHaveValue("125");
+  await expect(page.getByRole("listitem")).toHaveCount(0);
+  await expect(page.getByText("Packaged food draft.", { exact: false })).toBeVisible();
+
+  await page.getByLabel("Describe a meal").clear();
   await page.getByLabel("Meal photo").setInputFiles(
     fileURLToPath(new URL("../public/icon-192.png", import.meta.url))
   );

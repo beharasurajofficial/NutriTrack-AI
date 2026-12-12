@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { create, request, write } from "./api";
+import { BarcodeLookup, VoiceDescription } from "./CaptureTools";
 
 const api = "/api/v1";
 const localTime = new Date();
@@ -17,6 +18,7 @@ function Dashboard({ onSignInRequired }) {
   const [name, setName] = useState("");
   const [kcal, setKcal] = useState("");
   const [captureType, setCaptureType] = useState("file");
+  const [description, setDescription] = useState("");
   const [account, setAccount] = useState(null);
   const [profile, setProfile] = useState(null);
   const [invite, setInvite] = useState("");
@@ -99,6 +101,11 @@ function Dashboard({ onSignInRequired }) {
   }
 
   const displayed = logs?.date === date ? logs : null;
+  function useDraft(result) {
+    setDraft(result);
+    setName(result.name);
+    setKcal(result.kcal ?? "");
+  }
   const total = displayed?.meals.reduce((sum, meal) => sum + Math.round(meal.kcal * 100), 0) ?? 0;
   return <>
     <div className="dashboard-actions">
@@ -151,12 +158,9 @@ function Dashboard({ onSignInRequired }) {
             if (photo?.size > 8 * 1024 * 1024) throw new Error("Choose a photo smaller than 8 MB.");
             if (description) input.append("description", description);
             if (photo?.size) input.append("photo", photo);
-            const result = await write(api + "/analyses", { body: input });
-            setDraft(result);
-            setName(result.name);
-            setKcal(result.kcal ?? "");
+            useDraft(await write(api + "/analyses", { body: input }));
           })}>
-            <label>Describe a meal<textarea name="description" maxLength={500} rows={2} /></label>
+            <VoiceDescription value={description} onChange={setDescription} disabled={busy} />
             <label>Photo input<select value={captureType} onChange={(event) => setCaptureType(event.target.value)}>
               <option value="file">Choose photo</option><option value="camera">Use camera</option>
             </select></label>
@@ -164,8 +168,12 @@ function Dashboard({ onSignInRequired }) {
               capture={captureType === "camera" ? "environment" : undefined} /></label>
             <button className="secondary" disabled={busy}>Estimate meal</button>
           </form>
-          {draft && <p className="notice" role="status">{draft.source === "mock" ? "Demo draft. Enter your own calorie estimate." :
-            "AI estimate. Check the food and portion before saving."} {draft.notes}</p>}
+          <BarcodeLookup disabled={busy} onDraft={useDraft} onSessionExpired={onSignInRequired} />
+          {draft && <p className="notice" role="status">{{
+            mock: "Demo draft. Enter your own calorie estimate.",
+            barcode: "Packaged food draft.",
+            bedrock: "AI estimate. Check the food and portion before saving.",
+          }[draft.source]} {draft.notes}</p>}
           <form className="entry" onSubmit={(event) => submit(event, async () => {
             if (!name.trim()) throw new Error("Enter a food name.");
             await save("meals", { name, kcal: Number(kcal) });

@@ -21,6 +21,12 @@ text, a JPEG or PNG upload, or a compatible phone's rear-camera picker. Enter
 or review the calories before confirming. Fitness logs record activity duration
 and body weight. The PWA provides a reconnect screen when offline.
 
+Supported browsers can dictate meal descriptions using their speech recognition
+service. Typing remains available on every browser. For packaged food, type the
+barcode or read it from a photo on browsers with native barcode detection.
+Open Food Facts returns the label values, and the selected portion fills an
+editable meal draft. Check the package's units and values before saving.
+
 The operator can generate a one-time signup code under **Profile and daily
 calorie target**. Share it privately with the intended tester. Participants
 select **Sign up with invitation** and create their own email/password login.

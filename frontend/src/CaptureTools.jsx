@@ -1,0 +1,155 @@
+import React, { useEffect, useRef, useState } from "react";
+import { request } from "./api";
+
+export function VoiceDescription({ value, onChange, disabled }) {
+  const [listening, setListening] = useState(false);
+  const [message, setMessage] = useState("");
+  const active = useRef(null);
+  const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
+
+  useEffect(() => () => {
+    if (active.current) {
+      active.current.onresult = null;
+      active.current.onerror = null;
+      active.current.onend = null;
+      active.current.abort();
+    }
+  }, []);
+
+  function dictate() {
+    if (active.current) {
+      active.current.stop();
+      return;
+    }
+    const recognition = new Recognition();
+    recognition.lang = document.documentElement.lang || "en";
+    recognition.onresult = (event) => {
+      const transcript = event.results[0]?.[0]?.transcript ?? "";
+      const description = [value.trim(), transcript.trim()].filter(Boolean).join(" ");
+      onChange(description.slice(0, 500));
+      if (description.length > 500) setMessage("The description is limited to 500 characters.");
+    };
+    recognition.onerror = () => setMessage("Dictation was unavailable. You can type your description.");
+    recognition.onend = () => {
+      active.current = null;
+      setListening(false);
+    };
+    try {
+      recognition.start();
+      active.current = recognition;
+      setMessage("");
+      setListening(true);
+    } catch {
+      setMessage("Dictation was unavailable. You can type your description.");
+    }
+  }
+
+  return <>
+    <label>Describe a meal<textarea name="description" maxLength={500} rows={2} value={value}
+      onChange={(event) => onChange(event.target.value)} readOnly={listening} /></label>
+    {Recognition && <button type="button" className="secondary" disabled={disabled}
+      onClick={dictate}>{listening ? "Stop dictation" : "Dictate meal description"}</button>}
+    {message && <p role="status">{message}</p>}
+  </>;
+}
+
+export function BarcodeLookup({ disabled, onDraft, onSessionExpired }) {
+  const [code, setCode] = useState("");
+  const [product, setProduct] = useState(null);
+  const [amount, setAmount] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const operation = useRef(null);
+  const canScan = "BarcodeDetector" in window && "createImageBitmap" in window;
+
+  useEffect(() => () => operation.current?.abort(), []);
+
+  function changeCode(value) {
+    setCode(value);
+    setProduct(null);
+    setAmount("");
+    setError("");
+  }
+
+  async function lookup(event) {
+    event.preventDefault();
+    const controller = new AbortController();
+    operation.current = controller;
+    setBusy(true);
+    setError("");
+    setProduct(null);
+    try {
+      const result = await request("/api/v1/foods/barcodes/" + encodeURIComponent(code.trim()),
+        { signal: controller.signal });
+      if (!controller.signal.aborted) setProduct(result);
+      setAmount("");
+    } catch (failure) {
+      if (controller.signal.aborted) return;
+      if (failure.status === 401) onSessionExpired(failure.message);
+      else if (failure.status === 404) setError("Product unavailable. You can enter it manually.");
+      else if (failure.status === 429) setError("Wait a few seconds before looking up another barcode.");
+      else if (failure.status === 503) setError("The food catalog is unavailable. You can enter the food manually.");
+      else setError("Check the barcode number and try again.");
+    } finally {
+      if (!controller.signal.aborted) setBusy(false);
+    }
+  }
+
+  async function scan(event) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    if (!file) return;
+    if (file.size > 8 * 1024 * 1024) {
+      setError("Choose an image smaller than 8 MB or type the barcode below.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const bitmap = await createImageBitmap(file, { resizeWidth: 1600 });
+      try {
+        const formats = (await window.BarcodeDetector.getSupportedFormats())
+          .filter((format) => ["ean_8", "ean_13", "upc_a", "itf"].includes(format));
+        if (!formats.length) throw new Error("No supported barcode formats");
+        const result = await new window.BarcodeDetector({ formats }).detect(bitmap);
+        const found = result.find(({ rawValue }) => /^(?:\d{8}|\d{12,14})$/.test(rawValue));
+        if (!found) throw new Error("No barcode detected");
+        changeCode(found.rawValue);
+      } finally {
+        bitmap.close();
+      }
+    } catch {
+      setError("Could not read a barcode from the photo. Type the number below.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function useProduct(event) {
+    event.preventDefault();
+    const kcal = product.kcalPer100 == null ? null : Number((product.kcalPer100 * Number(amount) / 100).toFixed(2));
+    onDraft({ name: product.name, kcal, notes: "Check the package label and your portion before saving.",
+      source: "barcode" });
+  }
+
+  return <details className="entry">
+    <summary>Packaged food barcode</summary>
+    <form className="entry" onSubmit={lookup}>
+      {canScan && <label>Barcode photo<input type="file" accept="image/*" capture="environment"
+        disabled={busy || disabled} onChange={scan} /></label>}
+      <label>Barcode number<input inputMode="numeric" pattern="([0-9]{8}|[0-9]{12,14})" maxLength={14}
+        required disabled={busy || disabled} value={code} onChange={(event) => changeCode(event.target.value)} /></label>
+      <button className="secondary" disabled={busy || disabled}>Look up barcode</button>
+    </form>
+    {error && <p role="alert">{error}</p>}
+    {product && <form className="entry" onSubmit={useProduct}>
+      <strong>{product.name}</strong>
+      <p>Per 100 g or 100 mL as listed · {product.kcalPer100 ?? "—"} kcal · {product.proteinPer100 ?? "—"} g protein ·
+        {" "}{product.carbsPer100 ?? "—"} g carbs · {product.fatPer100 ?? "—"} g fat</p>
+      <p>Source: <a href={"https://world.openfoodfacts.org/product/" + code}>Open Food Facts</a>. Check which unit your label uses.</p>
+      <label>Portion in the label’s unit (g or mL)<input type="number" min="0.01" max="9999" step="0.01"
+        required value={amount} onChange={(event) => setAmount(event.target.value)} /></label>
+      <button className="secondary" disabled={disabled}>Use product in meal draft</button>
+    </form>}
+  </details>;
+}

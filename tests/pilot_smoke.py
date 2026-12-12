@@ -127,6 +127,7 @@ def main():
     listing = MEALS + "?date=" + DAY
     assert request("/api/v1/session") == {"authenticated": False}
     request(listing, expected=401)
+    request("/api/v1/foods/barcodes/3017620422003", expected=401)
     login = urllib.parse.urlencode({
         "username": os.environ["PILOT_USERNAME"],
         "password": os.environ["PILOT_PASSWORD"],
@@ -135,6 +136,7 @@ def main():
         **csrf(), "Content-Type": "application/x-www-form-urlencoded"
     })
     assert request("/api/v1/session") == {"authenticated": True}
+    request("/api/v1/foods/barcodes/3017620422004", expected=400)
     meal = {"id": str(uuid.uuid4()), "date": DAY, "name": "Dal", "kcal": 230.5}
     body = json.dumps(meal).encode()
     request(MEALS, "POST", body, 403, {"Content-Type": "application/json"})
