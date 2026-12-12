@@ -140,6 +140,7 @@ def check_nutrition():
     assert request(path)["day"]["incomplete"] == 0
     request(MEALS + "/" + meal["id"], "DELETE", expected=204, headers=csrf())
     request("/api/v1/weights/" + weight["id"], "DELETE", expected=204, headers=csrf())
+    request("/api/v1/goals", "PUT", b"{}", headers=headers)
 
 
 def main():
