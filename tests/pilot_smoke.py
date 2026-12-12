@@ -77,6 +77,8 @@ def check_fitness():
         request(endpoint, "POST", json.dumps({**entry, **invalid}).encode(), 400, headers)
         listing = endpoint + "?date=" + DAY
         assert request(listing) == [entry]
+        if endpoint == "/api/v1/weights":
+            assert request(endpoint + "/trend?date=" + DAY) == [{"date": DAY, "kg": entry["kg"]}]
         request(endpoint + "/" + entry["id"], "DELETE", expected=204, headers=csrf())
         assert request(listing) == []
 

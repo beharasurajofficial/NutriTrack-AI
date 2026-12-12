@@ -10,6 +10,8 @@ h2 { margin-top: 0; }
 .entry-toggle { margin-top: 1rem; }
 .profile-card { margin-bottom: 1rem; }
 .profile-card summary { cursor: pointer; font-weight: 650; }
+.weight-history { width: 100%; text-align: left; margin-top: .7rem; border-collapse: collapse; }
+.weight-history th, .weight-history td { padding: .35rem; border-bottom: 1px solid #d8e1d3; }
 .date { width: max-content; margin-bottom: 1rem; }
 .metric { font-weight: 700; }
 form { display: grid; gap: .8rem; }

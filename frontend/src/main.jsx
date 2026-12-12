@@ -45,11 +45,11 @@ function App() {
     if (!date || signedIn === false) return;
     const controller = new AbortController();
     const suffix = "?" + new URLSearchParams({ date });
-    Promise.all(["meals", "workouts", "weights"].map((type) =>
+    Promise.all(["meals", "workouts", "weights", "weights/trend"].map((type) =>
       request(api + "/" + type + suffix, { signal: controller.signal })
-    )).then(([meals, workouts, weights]) => {
+    )).then(([meals, workouts, weights, weightTrend]) => {
       if (controller.signal.aborted) return;
-      setLogs({ date, meals, workouts, weights });
+      setLogs({ date, meals, workouts, weights, weightTrend });
       setSignedIn(true);
     }).catch((failure) => {
       if (controller.signal.aborted) return;
@@ -251,10 +251,27 @@ function App() {
           </form>
           <LogList records={displayed?.weights} kind="weights" busy={busy} remove={remove}
             describe={(weight) => weight.kg + " kg"} />
+          <WeightTrend points={displayed?.weightTrend} />
         </section>
       </div>
     </>}
   </main>;
+}
+
+function WeightTrend({ points }) {
+  if (!points?.length) return null;
+  const latest = points.at(-1);
+  const change = Math.round((latest.kg - points[0].kg) * 100) / 100;
+  const format = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2, signDisplay: "exceptZero" });
+  return <details className="entry">
+    <summary>Weight history · 30 days</summary>
+    {points.length > 1 && <p>{format.format(change)} kg since {points[0].date}</p>}
+    <table className="weight-history">
+      <thead><tr><th scope="col">Date</th><th scope="col">Latest weight (kg)</th></tr></thead>
+      <tbody>{[...points].reverse().map(({ date, kg }) =>
+        <tr key={date}><td>{date}</td><td>{kg}</td></tr>)}</tbody>
+    </table>
+  </details>;
 }
 
 function LogList({ records, kind, busy, remove, describe }) {
