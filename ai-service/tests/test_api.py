@@ -1,4 +1,5 @@
 from io import BytesIO
+import json
 
 import pytest
 from fastapi.testclient import TestClient
@@ -85,13 +86,51 @@ def test_bedrock_image_and_assistant_contract(client, monkeypatch):
 
 @pytest.mark.parametrize("output", [
     "not JSON",
+    '{"name":"Meal","kcal":2,"notes":',
     '{"name":"Meal","kcal":"200","notes":""}',
+    '{"name":"Meal","kcal":true,"notes":""}',
+    '{"name":"Meal","kcal":NaN,"notes":""}',
+    '{"name":"Meal","kcal":Infinity,"notes":""}',
     '{"name":"Meal","kcal":-1,"notes":""}',
-    '{"name":"Meal","kcal":1.999,"notes":""}',
+    '{"name":"Meal","kcal":99999.991,"notes":""}',
+    '{"name":null,"kcal":200,"notes":""}',
+    '{"name":"   ","kcal":200,"notes":""}',
+    '{"name":"Meal","kcal":200,"notes":null}',
     '{"name":"Meal","kcal":1,"notes":"","unexpected":true}',
+    '[{"name":"Meal","kcal":200,"notes":""}]',
+    '{"name":"Meal","kcal":1,"notes":""} {"name":"Meal","kcal":2,"notes":""}',
 ])
 def test_rejects_malformed_model_output(client, monkeypatch, output):
     monkeypatch.setenv("BEDROCK_MODEL_ID", "test-model")
     monkeypatch.setattr(inference, "_converse", lambda *_: output)
     result = client.post("/v1/vision/analyze", data={"description": "meal"})
     assert result.status_code == 503
+
+
+@pytest.mark.parametrize(("output", "expected_kcal"), [
+    ('\r\n```JSON\r\n{"name":"Dal","kcal":412.345,"notes":"Estimated portion."}\r\n```\r\n', 412.35),
+    ('Here is the estimate:\n```json\n{"name":"Dal","kcal":1.999,"notes":"Use {label}."}\n```\nReview portions.', 2.0),
+    ('[Estimate] {"name":"Dal","kcal":null,"notes":"Portion unclear."} Please verify.', None),
+    ('{"name":"Dal","kcal":99999.99,"notes":""}', 99999.99),
+])
+def test_normalizes_valid_model_drafts(client, monkeypatch, output, expected_kcal):
+    monkeypatch.setenv("BEDROCK_MODEL_ID", "test-model")
+    monkeypatch.setattr(inference, "_converse", lambda *_: output)
+    result = client.post("/v1/vision/analyze", files={"photo": ("meal.jpg", photo_bytes())})
+    assert result.status_code == 200
+    assert result.json()["kcal"] == expected_kcal
+
+
+def test_clips_model_strings_without_splitting_utf16_surrogates(monkeypatch):
+    monkeypatch.setenv("BEDROCK_MODEL_ID", "test-model")
+    emoji = "\U0001F371"
+    name = "p" * 119 + emoji + "extra"
+    notes = "n" * 289 + emoji * 20
+    monkeypatch.setattr(inference, "_converse", lambda *_: json.dumps({
+        "name": name, "kcal": None, "notes": notes,
+    }))
+    result = inference.draft_meal("meal", None, "Check.")
+    assert result["name"] == "p" * 119
+    assert result["notes"] == "Check. " + "n" * 289 + emoji * 2
+    assert len(result["notes"].encode("utf-16-le")) == 600
+    assert result["kcal"] is None
