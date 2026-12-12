@@ -1,0 +1,97 @@
+from io import BytesIO
+
+import pytest
+from fastapi.testclient import TestClient
+from PIL import Image
+
+from app import inference
+from app.images import MAX_PHOTO_BYTES, InvalidPhoto, prepare_photo
+from app.main import app
+
+SUMMARY = {"day": {"date": "2026-12-12", "meals": 1, "kcal": 250.25, "incomplete": 1}, "history": []}
+
+
+@pytest.fixture
+def client(monkeypatch):
+    monkeypatch.delenv("BEDROCK_MODEL_ID", raising=False)
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+def photo_bytes(size=(32, 64)):
+    photo = Image.new("RGB", size, "gray")
+    metadata = Image.Exif()
+    metadata[274] = 6
+    out = BytesIO()
+    photo.save(out, format="JPEG", exif=metadata)
+    return out.getvalue()
+
+
+def test_photo_is_rotated_resized_and_discarded_metadata():
+    prepared, _ = prepare_photo(photo_bytes((1500, 600)))
+    with Image.open(BytesIO(prepared)) as image:
+        assert image.size == (480, 1200)
+        assert image.mode == "RGB"
+        assert not image.getexif()
+
+
+def test_invalid_and_oversized_photos(client):
+    endpoint = "/v1/vision/analyze"
+    assert client.post(endpoint, files={"photo": ("bad.png", b"invalid")}).status_code == 400
+    assert client.post(endpoint, files={"photo": ("big.jpg", bytes(MAX_PHOTO_BYTES + 1))}).status_code == 413
+    with pytest.raises(InvalidPhoto):
+        prepare_photo(b"not an image")
+
+
+def test_mock_contract(client):
+    assert client.get("/health").json() == {"status": "ok"}
+    endpoint = "/v1/vision/analyze"
+    assert client.post(endpoint, data={"description": " dal "}).json() == {
+        "name": "dal", "kcal": None, "notes": "", "source": "mock"
+    }
+    assert client.post(endpoint, files={"photo": ("meal.jpg", photo_bytes())}).json()["name"] == "Meal photo"
+    assert client.post(endpoint, data={"description": " "}).status_code == 400
+    assert client.post("/v1/assistant", json={"topic": "MACROS", "summary": SUMMARY}).status_code == 503
+    assert client.post("/v1/assistant", json={"topic": "WRITE", "summary": SUMMARY}).status_code == 422
+    assert client.post("/v1/assistant", json={"topic": "INTAKE", "summary": {**SUMMARY, "email": "example@invalid"}}).status_code == 422
+
+
+def test_bedrock_image_and_assistant_contract(client, monkeypatch):
+    requests = []
+
+    class Bedrock:
+        def converse(self, **request):
+            requests.append(request)
+            text = (
+                '{"name":"Dal","kcal":250.25,"notes":"Portion estimated."}'
+                if len(requests) == 1
+                else "The recorded total is 250.25 kcal."
+            )
+            return {"stopReason": "end_turn", "output": {"message": {"content": [{"text": text}]}}}
+
+    monkeypatch.setenv("BEDROCK_MODEL_ID", "test-model")
+    monkeypatch.setattr(inference, "_client", Bedrock)
+    result = client.post("/v1/vision/analyze", files={"photo": ("meal.jpg", photo_bytes())})
+    assert result.json() == {"name": "Dal", "kcal": 250.25, "notes": "Portion estimated.", "source": "bedrock"}
+    image = requests[0]["messages"][0]["content"][1]["image"]
+    assert image["format"] == "jpeg" and image["source"]["bytes"].startswith(b"\xff\xd8")
+    assert requests[0]["modelId"] == "test-model"
+
+    result = client.post("/v1/assistant", json={"topic": "INTAKE", "summary": SUMMARY})
+    assert result.json() == {"answer": "The recorded total is 250.25 kcal."}
+    assert "toolConfig" not in requests[1]
+    assert "250.25" in requests[1]["messages"][0]["content"][0]["text"]
+
+
+@pytest.mark.parametrize("output", [
+    "not JSON",
+    '{"name":"Meal","kcal":"200","notes":""}',
+    '{"name":"Meal","kcal":-1,"notes":""}',
+    '{"name":"Meal","kcal":1.999,"notes":""}',
+    '{"name":"Meal","kcal":1,"notes":"","unexpected":true}',
+])
+def test_rejects_malformed_model_output(client, monkeypatch, output):
+    monkeypatch.setenv("BEDROCK_MODEL_ID", "test-model")
+    monkeypatch.setattr(inference, "_converse", lambda *_: output)
+    result = client.post("/v1/vision/analyze", data={"description": "meal"})
+    assert result.status_code == 503

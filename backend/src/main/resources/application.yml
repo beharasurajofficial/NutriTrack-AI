@@ -8,9 +8,8 @@ spring:
       max-file-size: 8MB
       max-request-size: 9MB
 pilot:
-  bedrock:
-    model-id: ${BEDROCK_MODEL_ID:}
-    region: ${AWS_REGION:ap-south-1}
+  ai:
+    base-url: ${AI_SERVICE_URL:http://localhost:8000}
   analysis-daily-limit: ${PILOT_AI_DAILY_LIMIT:10}
 server:
   servlet:

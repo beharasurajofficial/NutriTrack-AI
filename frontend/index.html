@@ -32,6 +32,14 @@
         <button id="show-sign-in" class="secondary entry-toggle" type="button">Back to sign-in</button>
       </section>
       <div id="root" hidden></div>
+      <section id="phone-capture" class="card sign-in" hidden>
+        <h2>Send a meal photo</h2>
+        <p role="status">Connecting to the original device…</p>
+        <form method="post" action="/api/v1/capture/upload" enctype="multipart/form-data" hidden>
+          <label>Meal photo<input name="photo" type="file" accept="image/jpeg,image/png" capture="environment" required></label>
+          <button>Send photo</button>
+        </form>
+      </section>
       <noscript>Enable JavaScript to sign in and use your logs.</noscript>
     </main>
     <script type="module" src="/src/landing.js"></script>

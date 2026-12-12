@@ -7,6 +7,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
     volumes:
       - db-data:/var/lib/postgresql/data
+    networks: [data]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U nutritrack -d nutritrack"]
       interval: 5s
@@ -23,10 +24,33 @@ services:
       PILOT_USERNAME: ${PILOT_USERNAME:?Set PILOT_USERNAME}
       PILOT_PASSWORD_HASH: ${PILOT_PASSWORD_HASH:?Set the BCrypt hash}
       PILOT_SECURE_COOKIE: "false"
+      AI_SERVICE_URL: http://ai-service:8000
+      PILOT_AI_DAILY_LIMIT: ${PILOT_AI_DAILY_LIMIT:-30}
     depends_on:
       db:
         condition: service_healthy
     ports:
       - "127.0.0.1:8080:8080"
+    networks: [edge, data, inference]
+  ai-service:
+    build: ./ai-service
+    environment:
+      AWS_REGION: ${AWS_REGION:-ap-south-1}
+      BEDROCK_MODEL_ID: ${BEDROCK_MODEL_ID:-}
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    networks: [inference, ai-egress]
+    read_only: true
+    tmpfs: [/tmp]
+networks:
+  edge:
+  data:
+    internal: true
+  inference:
+    internal: true
+  ai-egress:
 volumes:
   db-data:

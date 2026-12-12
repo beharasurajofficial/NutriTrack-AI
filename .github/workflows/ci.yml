@@ -3,6 +3,24 @@ on: [push, pull_request]
 permissions:
   contents: read
 jobs:
+  cdk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Synthesize the Java CDK storage stack
+        working-directory: infrastructure/cdk
+        run: |
+          CDK_OUTDIR=cdk.out mvn -B -ntp compile exec:java
+          test -s cdk.out/NutriTrackMedia.template.json
   smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -11,11 +29,22 @@ jobs:
       POSTGRES_PASSWORD: local-ci-db
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: ai-service/requirements*.txt
+      - name: Test the private AI service
+        working-directory: ai-service
+        run: |
+          python -m pip install -r requirements.txt -r requirements-test.txt
+          python -m pytest -q
       - name: Validate pilot rollout files
         run: |
           bash -n infrastructure/load-pilot-secrets.sh
           bash -n infrastructure/check-pilot-backup.sh
           PILOT_IMAGE=example.invalid/nutritrack@sha256:0000000000000000000000000000000000000000000000000000000000000000 \
+            PILOT_AI_IMAGE=example.invalid/nutritrack@sha256:1111111111111111111111111111111111111111111111111111111111111111 \
             docker compose -f infrastructure/compose.pilot.yaml config --quiet
       - name: Generate disposable login
         run: |
@@ -24,7 +53,7 @@ jobs:
           hash="$(htpasswd -nbBC 12 unused "$password" | cut -d: -f2)"
           echo "::add-mask::$hash"
           printf 'PILOT_PASSWORD=%s\nPILOT_PASSWORD_HASH={bcrypt}%s\n' "$password" "$hash" >> "$GITHUB_ENV"
-      - run: docker compose up --build -d
+      - run: docker compose up --build -d --wait
       - run: python3 tests/pilot_smoke.py
       - uses: actions/setup-node@v4
         with:
@@ -37,6 +66,10 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium
           npx playwright test
+      - name: Verify manual logging with the AI container stopped
+        run: |
+          docker compose stop ai-service
+          PILOT_TEST_AI_OFFLINE=1 python3 tests/pilot_smoke.py
       - if: failure()
         run: docker compose logs
       - if: always()

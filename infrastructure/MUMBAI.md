@@ -1,4 +1,4 @@
-# Mumbai private pilot deployment
+# Private pilot deployment with Mumbai AWS services
 
 ## Account inputs
 
@@ -52,8 +52,9 @@ chat. The app does not need a separate Bedrock API key.
 
 ## Settings and verification
 
-Set `AWS_REGION=ap-south-1`, `BEDROCK_MODEL_ID` to the approved ID, and
-`PILOT_AI_DAILY_LIMIT` to the agreed quota. Read `PILOT_USERNAME`,
+The Python container receives `AWS_REGION=ap-south-1` and the approved
+`BEDROCK_MODEL_ID`. The Java container receives `PILOT_AI_DAILY_LIMIT`
+and calls `http://ai-service:8000` over a private Compose network. Read `PILOT_USERNAME`,
 `PILOT_PASSWORD_HASH`, and the database connection settings from the pilot
 configuration and secrets. Set `PILOT_SECURE_COOKIE=true`. Current development
 Compose is intended for localhost only.
@@ -72,9 +73,9 @@ one-time codes so each participant registers with individual credentials.
 
 ## Rollout on the existing pilot instance
 
-The confirmed setup uses an existing EC2 instance behind Caddy and a separate
-S3 backup bucket. Keep the Caddy upstream on `127.0.0.1:8080`; the database and
-app port should be inaccessible externally. The media-storage template is not
+The confirmed setup uses an existing EC2 instance in `us-east-1` behind Caddy
+and a separate S3 backup bucket. Keep the Caddy upstream on `127.0.0.1:8080`.
+PostgreSQL and FastAPI have no host port mappings. The media-storage template is not
 part of this rollout.
 
 1. Set the GitHub `pilot` environment variable `AWS_DEPLOY_ROLE_ARN` to the
@@ -83,8 +84,9 @@ part of this rollout.
    available, configure the designated reviewer. Keep the actual instance
    rollout an explicit operator action through Systems Manager.
 2. After the publish workflow is on `main`, dispatch **Publish pilot image**
-   using `main`. Copy the ECR repository and digest from the run summary.
-   The workflow only publishes a container and does not contact the EC2 host.
+   using `main`. Copy the two digest references from the run summary.
+   The workflow publishes the Java app and Python AI images to the same
+   scoped ECR repository, without changing the EC2 host.
 3. Start a Systems Manager session on the confirmed pilot instance. Put the
    reviewed infrastructure files in a root-controlled directory such as
    `/opt/nutritrack/infrastructure`. Verify AWS CLI, Python 3, Docker Engine,
@@ -95,7 +97,8 @@ part of this rollout.
    ```bash
    cd /opt/nutritrack/infrastructure
    export AWS_REGION=ap-south-1
-   export PILOT_IMAGE='ACCOUNT.dkr.ecr.ap-south-1.amazonaws.com/nutritrack-pilot@sha256:DIGEST'
+   export PILOT_IMAGE='ACCOUNT.dkr.ecr.ap-south-1.amazonaws.com/nutritrack-pilot@sha256:JAVA_DIGEST'
+   export PILOT_AI_IMAGE='ACCOUNT.dkr.ecr.ap-south-1.amazonaws.com/nutritrack-pilot@sha256:PYTHON_DIGEST'
    export PILOT_BACKUP_BUCKET='APPROVED_BACKUP_BUCKET'
    export BEDROCK_MODEL_ID=''
    bash load-pilot-secrets.sh
@@ -113,10 +116,10 @@ part of this rollout.
    database. Confirm backup retention and schedule separately before real data
    is collected.
 5. Export the approved `BEDROCK_MODEL_ID` and run
-   `docker compose -f compose.pilot.yaml up -d --no-deps app` to enable live
+   `docker compose -f compose.pilot.yaml up -d --no-deps ai-service` to enable live
    inference. Confirm a synthetic text draft and image draft through the web
-   app. Record the running digest and model ID. To roll back an app release,
-   restore the last approved image digest and recreate the app, after checking
+   app. Record both running digests and the model ID. To roll back, restore the
+   previous Compose revision with its approved image digests, after checking
    Flyway migration compatibility.
 
 The secret loader expects the JSON fields `POSTGRES_PASSWORD` and

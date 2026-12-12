@@ -106,12 +106,41 @@ def check_accounts(operator_login):
     headers = {**csrf(), "Content-Type": "application/json"}
     assert request("/api/v1/profile", "PUT", json.dumps(profile).encode(), headers=headers) == profile
     assert request("/api/v1/profile") == profile
+    exported = request("/api/v1/account/export")
+    assert exported["account"] == email and exported["profile"] == profile
+    assert exported["meals"] == []
+    assert set(exported) == {"version", "account", "profile", "nutritionGoals", "meals", "workouts", "weights"}
     request("/logout", "POST", expected=204, headers=csrf())
     request("/login", "POST", operator_login, 204, {
         **csrf(), "Content-Type": "application/x-www-form-urlencoded"
     })
     assert request("/api/v1/profile")["displayName"] == ""
     request(MEALS + "/" + owner_entry["id"], "DELETE", expected=204, headers=csrf())
+
+
+def check_nutrition():
+    goals = {"heightCm": 175, "age": 30, "equation": "MALE", "activityFactor": 1.2,
+             "proteinTargetG": 100, "fatTargetG": 60}
+    headers = {**csrf(), "Content-Type": "application/json"}
+    request("/api/v1/goals", "PUT", json.dumps({**goals, "maintenanceKcal": 2000}).encode(), 400, headers)
+    assert request("/api/v1/goals", "PUT", json.dumps(goals).encode(), headers=headers)["heightCm"] == 175
+    weight = {"id": str(uuid.uuid4()), "date": DAY, "kg": 70.25}
+    request("/api/v1/weights", "POST", json.dumps(weight).encode(), headers=headers)
+    meal = {"id": str(uuid.uuid4()), "date": DAY, "name": "Dal", "kcal": 230, "proteinG": 12, "carbsG": 30}
+    assert request(MEALS, "POST", json.dumps(meal).encode(), headers=headers) == meal
+    path = "/api/v1/dashboard?date=" + DAY
+    summary = request(path)
+    assert summary["day"]["incomplete"] == 1
+    assert summary["day"]["fatG"] is None
+    assert summary["expenditureKcal"] == 1982
+    assert summary["balanceKcal"] == -1752
+    request("/api/v1/assistant", "POST", json.dumps({"date": DAY, "topic": "MACROS"}).encode(), 503, headers)
+    meal["fatG"] = 4
+    assert request(MEALS + "/" + meal["id"], "PUT", json.dumps(meal).encode(), headers=headers) == meal
+    assert request(path)["day"]["incomplete"] == 0
+    request(MEALS + "/" + meal["id"], "DELETE", expected=204, headers=csrf())
+    request("/api/v1/weights/" + weight["id"], "DELETE", expected=204, headers=csrf())
+    request("/api/v1/goals", "PUT", b"{}", headers=headers)
 
 
 def main():
@@ -127,6 +156,7 @@ def main():
     listing = MEALS + "?date=" + DAY
     assert request("/api/v1/session") == {"authenticated": False}
     request(listing, expected=401)
+    request("/api/v1/assistant", "POST", expected=403)
     request("/api/v1/foods/barcodes/3017620422003", expected=401)
     login = urllib.parse.urlencode({
         "username": os.environ["PILOT_USERNAME"],
@@ -136,6 +166,14 @@ def main():
         **csrf(), "Content-Type": "application/x-www-form-urlencoded"
     })
     assert request("/api/v1/session") == {"authenticated": True}
+    if os.environ.get("PILOT_TEST_AI_OFFLINE") == "1":
+        body, headers = multipart(description="Dal and rice")
+        request("/api/v1/analyses", "POST", body, 503, headers)
+        meal = {"id": str(uuid.uuid4()), "date": DAY, "name": "AI-offline manual meal", "kcal": 123}
+        headers = {**csrf(), "Content-Type": "application/json"}
+        assert request(MEALS, "POST", json.dumps(meal).encode(), headers=headers) == meal
+        request(MEALS + "/" + meal["id"], "DELETE", expected=204, headers=csrf())
+        return
     request("/api/v1/foods/barcodes/3017620422004", expected=400)
     meal = {"id": str(uuid.uuid4()), "date": DAY, "name": "Dal", "kcal": 230.5}
     body = json.dumps(meal).encode()
@@ -149,6 +187,7 @@ def main():
     assert request(listing) == []
     check_analysis()
     check_fitness()
+    check_nutrition()
     check_accounts(login)
     request("/logout", "POST", expected=204, headers=csrf())
     request(listing, expected=401)

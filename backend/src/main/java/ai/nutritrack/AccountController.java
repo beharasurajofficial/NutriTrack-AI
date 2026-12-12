@@ -11,11 +11,16 @@ import java.time.ZoneId;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Locale;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
@@ -43,6 +48,34 @@ class AccountController {
     @GetMapping("/session")
     SessionStatus session(Principal principal) {
         return new SessionStatus(principal != null);
+    }
+
+    @GetMapping(value = "/account/export", produces = "application/json")
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    ResponseEntity<Map<String, Object>> export(Principal principal) {
+        String owner = principal.getName();
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("version", 1);
+        data.put("account", owner);
+        data.put("profile", profile(principal));
+        data.put("nutritionGoals", database.sql("""
+            SELECT maintenance_kcal, height_cm, age, equation, activity_factor, protein_target_g, fat_target_g
+            FROM nutrition_goals WHERE owner = :owner
+            """).param("owner", owner).query().listOfRows().stream().findFirst().orElse(null));
+        data.put("meals", database.sql("""
+            SELECT id, meal_date, name, kcal, protein_g, carbs_g, fat_g FROM meals
+            WHERE owner = :owner ORDER BY meal_date, created_at, id
+            """).param("owner", owner).query().listOfRows());
+        data.put("workouts", database.sql("""
+            SELECT id, log_date, activity, minutes FROM workouts
+            WHERE owner = :owner ORDER BY log_date, created_at, id
+            """).param("owner", owner).query().listOfRows());
+        data.put("weights", database.sql("""
+            SELECT id, log_date, kg FROM weight_logs
+            WHERE owner = :owner ORDER BY log_date, created_at, id
+            """).param("owner", owner).query().listOfRows());
+        return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION,
+            "attachment; filename=\"nutritrack-export.json\"").body(data);
     }
 
     @PostMapping("/invites")
@@ -102,7 +135,7 @@ class AccountController {
         return profile(principal);
     }
 
-    private static String hash(String value) {
+    static String hash(String value) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                 .digest(value.getBytes(StandardCharsets.UTF_8)));
