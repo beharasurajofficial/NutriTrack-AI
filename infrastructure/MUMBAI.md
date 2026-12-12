@@ -70,6 +70,61 @@ logging with Bedrock disabled, and restore a test database backup. The current
 app has a single operator-provisioned account, so do not give multiple
 participants shared credentials.
 
+## Rollout on the existing pilot instance
+
+The confirmed setup uses an existing EC2 instance behind Caddy and a separate
+S3 backup bucket. Keep the Caddy upstream on `127.0.0.1:8080`; the database and
+app port should be inaccessible externally. The media-storage template is not
+part of this rollout.
+
+1. Set the GitHub `pilot` environment variable `AWS_DEPLOY_ROLE_ARN` to the
+   existing ECR publishing role ARN. Review the release commit and CI result.
+   Verify the environment allows only `main`. If required reviewers are
+   available, configure the designated reviewer. Keep the actual instance
+   rollout an explicit operator action through Systems Manager.
+2. After the publish workflow is on `main`, dispatch **Publish pilot image**
+   using `main`. Copy the ECR repository and digest from the run summary.
+   The workflow only publishes a container and does not contact the EC2 host.
+3. Start a Systems Manager session on the confirmed pilot instance. Put the
+   reviewed infrastructure files in a root-controlled directory such as
+   `/opt/nutritrack/infrastructure`. Verify AWS CLI, Python 3, Docker Engine,
+   and Docker Compose v2 are installed. Verify the operator account and region
+   against the deployment approval. Run these commands from the host as root,
+   filling only the approved image URI and backup bucket:
+
+   ```bash
+   cd /opt/nutritrack/infrastructure
+   export AWS_REGION=ap-south-1
+   export PILOT_IMAGE='ACCOUNT.dkr.ecr.ap-south-1.amazonaws.com/nutritrack-pilot@sha256:DIGEST'
+   export PILOT_BACKUP_BUCKET='APPROVED_BACKUP_BUCKET'
+   export BEDROCK_MODEL_ID=''
+   bash load-pilot-secrets.sh
+   registry="${PILOT_IMAGE%%/*}"
+   set -o pipefail
+   aws ecr get-login-password | docker login --username AWS --password-stdin "$registry" || exit 1
+   docker compose -f compose.pilot.yaml pull || exit 1
+   docker compose -f compose.pilot.yaml up -d --wait || exit 1
+   ```
+
+4. Verify the HTTPS URL and secure cookie behavior. With AI disabled, log and
+   remove a synthetic meal and fitness entry. Check installation and camera
+   capture on a phone. Run `bash check-pilot-backup.sh` to upload an encrypted
+   dump, retrieve it, compare the bytes, and restore into a disposable test
+   database. Confirm backup retention and schedule separately before real data
+   is collected.
+5. Export the approved `BEDROCK_MODEL_ID` and run
+   `docker compose -f compose.pilot.yaml up -d --no-deps app` to enable live
+   inference. Confirm a synthetic text draft and image draft through the web
+   app. Record the running digest and model ID. To roll back an app release,
+   restore the last approved image digest and recreate the app, after checking
+   Flyway migration compatibility.
+
+The secret loader expects the JSON fields `POSTGRES_PASSWORD` and
+`PILOT_PASSWORD_HASH` in `nutritrack/pilot`. It writes restricted files
+for the containers and stops if an existing PostgreSQL password would be
+replaced without rotation. The budget notification needs an email address
+before creation.
+
 References:
 
 - [GitHub Actions OIDC trust for AWS](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws)

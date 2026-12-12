@@ -1,0 +1,46 @@
+name: Publish pilot image
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pilot-image-publish
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: pilot
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_REGION: ap-south-1
+      ECR_REPOSITORY: nutritrack-pilot
+      AWS_ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build the release image
+        run: docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -f backend/Dockerfile -t "nutritrack:$GITHUB_SHA" .
+      - name: Assume the pilot ECR publishing role
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-region: ${{ env.AWS_REGION }}
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          role-duration-seconds: 900
+      - name: Publish image by commit and report its digest
+        shell: bash
+        run: |
+          set -euo pipefail
+          account="$(aws sts get-caller-identity --query Account --output text)"
+          registry="$account.dkr.ecr.$AWS_REGION.amazonaws.com"
+          repository="$registry/$ECR_REPOSITORY"
+          aws ecr get-login-password | docker login --username AWS --password-stdin "$registry"
+          docker tag "nutritrack:$GITHUB_SHA" "$repository:$GITHUB_SHA"
+          docker push "$repository:$GITHUB_SHA" | tee "$RUNNER_TEMP/pilot-ecr-push.log"
+          digest="$(sed -nE 's/.*digest: (sha256:[a-f0-9]{64}) .*/\1/p' "$RUNNER_TEMP/pilot-ecr-push.log" | tail -1)"
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          printf 'Image to review and promote: `%s@%s`\n' "$repository" "$digest" >> "$GITHUB_STEP_SUMMARY"
