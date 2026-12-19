@@ -75,9 +75,16 @@ class AnalysisController {
                  @JsonInclude(JsonInclude.Include.NON_NULL) BigDecimal gramsMin,
                  @JsonInclude(JsonInclude.Include.NON_NULL) BigDecimal gramsMax,
                  @JsonInclude(JsonInclude.Include.NON_NULL) List<String> ingredients,
-                 @JsonInclude(JsonInclude.Include.NON_NULL) String cookingMethod) {
+                 @JsonInclude(JsonInclude.Include.NON_NULL) String cookingMethod,
+                 @JsonInclude(JsonInclude.Include.NON_NULL) String modelId,
+                 @JsonInclude(JsonInclude.Include.NON_NULL) String promptVersion,
+                 @JsonInclude(JsonInclude.Include.NON_NULL) FoodCatalogController.Food catalogMatch) {
+        Draft withCatalog(FoodCatalogController.Food match) {
+            return new Draft(name,kcal,notes,source,proteinG,carbsG,fatG,gramsMin,gramsMax,ingredients,
+                cookingMethod,modelId,promptVersion,match);
+        }
         Draft(String name, BigDecimal kcal, String notes, String source) {
-            this(name, kcal, notes, source, null, null, null, null, null, null, null);
+            this(name, kcal, notes, source, null, null, null, null, null, null, null, null, null, null);
         }
     }
 }

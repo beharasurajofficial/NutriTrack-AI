@@ -1,34 +1,46 @@
 import React, { useState } from "react";
 import { request } from "./api";
 
-export function FoodCatalog({ disabled, onDraft, onSessionExpired }) {
+interface Food {
+  fdcId: number; name: string; preparation: string; sourceRevision: string;
+  kcalPer100: number | null; proteinPer100: number | null; carbsPer100: number | null; fatPer100: number | null;
+}
+interface CatalogResult { foods: Food[]; liveAvailable: boolean }
+interface CatalogDraft {
+  name: string; kcal: number | null; proteinG: number | null; carbsG: number | null; fatG: number | null;
+  source: "catalog"; sourceRef: string; portionGrams: number; notes: string;
+}
+export function FoodCatalog({ disabled, onDraft, onSessionExpired }: {
+  disabled: boolean; onDraft: (draft: CatalogDraft) => void; onSessionExpired: (message: string) => void;
+}) {
   const [query, setQuery] = useState("");
   const [live, setLive] = useState(false);
-  const [result, setResult] = useState(null);
-  const [selected, setSelected] = useState(null);
+  const [result, setResult] = useState<CatalogResult | null>(null);
+  const [selected, setSelected] = useState<Food | null>(null);
   const [grams, setGrams] = useState("100");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  async function search(event) {
+  async function search(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
     setError("");
     setSelected(null);
     try {
-      const next = await request("/api/v1/foods/catalog?" + new URLSearchParams({ q: query, live }));
+      const next = await request<CatalogResult>("/api/v1/foods/catalog?" + new URLSearchParams({ q: query, live: String(live) }));
       setResult(next);
     } catch (failure) {
-      if (failure.status === 401) onSessionExpired(failure.message);
+      if (failure instanceof Error && 'status' in failure && failure.status === 401) onSessionExpired(failure.message);
       else setError("Food search unavailable. Try the local catalog or enter your meal manually.");
     } finally {
       setBusy(false);
     }
   }
 
-  function useSelection(event) {
+  function useSelection(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const portion = (value) => value == null ? null : Number((value * Number(grams) / 100).toFixed(2));
+    if (!selected) return;
+    const portion = (value: number | null) => value == null ? null : Number((value * Number(grams) / 100).toFixed(2));
     onDraft({
       name: selected.name.slice(0, 120), kcal: portion(selected.kcalPer100),
       proteinG: portion(selected.proteinPer100), carbsG: portion(selected.carbsPer100),

@@ -12,12 +12,17 @@ const messages = {
   CANCELLED: "This code was cancelled.",
 };
 
-export function RemoteCapture({ disabled, onDraft, onSessionExpired }) {
-  const [pair, setPair] = useState(null);
-  const [status, setStatus] = useState(null);
+type CaptureState = keyof typeof messages;
+interface Pair { id: string; url: string }
+interface CaptureStatus { state: CaptureState; draft?: Record<string, unknown> }
+export function RemoteCapture({ disabled, onDraft, onSessionExpired }: {
+  disabled: boolean; onDraft: (draft: Record<string, unknown>) => void; onSessionExpired: (message: string) => void;
+}) {
+  const [pair, setPair] = useState<Pair | null>(null);
+  const [status, setStatus] = useState<CaptureStatus | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const canvas = useRef(null);
+  const canvas = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
     if (!pair) return;
@@ -32,31 +37,32 @@ export function RemoteCapture({ disabled, onDraft, onSessionExpired }) {
 
   useEffect(() => {
     if (!pair) return;
+    const currentPair = pair;
     const controller = new AbortController();
-    let timer;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     async function poll() {
       try {
-        const result = await request("/api/v1/capture-sessions/" + pair.id, { signal: controller.signal });
+        const result = await request<CaptureStatus>("/api/v1/capture-sessions/" + currentPair.id, { signal: controller.signal });
         if (controller.signal.aborted) return;
         setStatus(result);
         if (active.has(result.state)) timer = setTimeout(poll, 2000);
       } catch (failure) {
         if (controller.signal.aborted) return;
-        if (failure.status === 401) onSessionExpired(failure.message);
-        else if (failure.status === 404) setStatus({ state: "EXPIRED" });
+        if (failure instanceof Error && 'status' in failure && failure.status === 401) onSessionExpired(failure.message);
+        else if (failure instanceof Error && 'status' in failure && failure.status === 404) setStatus({ state: "EXPIRED" });
         else timer = setTimeout(poll, 5000);
       }
     }
-    let stream;
+    let stream: EventSource | undefined;
     if ("EventSource" in window) {
       stream = new EventSource("/api/v1/capture-sessions/" + pair.id + "/events");
       stream.addEventListener("capture", event => {
         const result = JSON.parse(event.data);
         setStatus(result);
-        if (!active.has(result.state)) stream.close();
+        if (!active.has(result.state)) stream?.close();
       });
       stream.onerror = () => {
-        stream.close();
+        stream?.close();
         poll();
       };
     } else poll();
@@ -67,14 +73,14 @@ export function RemoteCapture({ disabled, onDraft, onSessionExpired }) {
     };
   }, [pair, onSessionExpired]);
 
-  async function run(operation) {
+  async function run(operation: () => Promise<void>) {
     setBusy(true);
     setError("");
     try {
       await operation();
     } catch (failure) {
-      if (failure.status === 401) onSessionExpired(failure.message);
-      else setError(failure.message);
+      if (failure instanceof Error && 'status' in failure && failure.status === 401) onSessionExpired(failure.message);
+      else setError(failure instanceof Error ? failure.message : 'Capture unavailable.');
     } finally {
       setBusy(false);
     }
@@ -82,7 +88,7 @@ export function RemoteCapture({ disabled, onDraft, onSessionExpired }) {
 
   function openPair() {
     run(async () => {
-      const created = await write("/api/v1/capture-sessions");
+      const created = await write<{ id: string; token: string }>("/api/v1/capture-sessions");
       const url = new URL("/", location.origin);
       url.hash = new URLSearchParams({ capture: created.token }).toString();
       setStatus({ state: "CREATED" });
@@ -90,14 +96,15 @@ export function RemoteCapture({ disabled, onDraft, onSessionExpired }) {
     });
   }
 
-  function closePair(useDraft) {
+  function closePair(useDraft: boolean) {
+    if (!pair) return;
     run(async () => {
       try {
         await write("/api/v1/capture-sessions/" + pair.id, { method: "DELETE" });
       } catch (failure) {
-        if (failure.status !== 404 || useDraft) throw failure;
+        if (!(failure instanceof Error && 'status' in failure && failure.status === 404) || useDraft) throw failure;
       }
-      if (useDraft) onDraft(status.draft);
+      if (useDraft && status?.draft) onDraft(status.draft);
       setPair(null);
       setStatus(null);
     });
@@ -114,12 +121,12 @@ export function RemoteCapture({ disabled, onDraft, onSessionExpired }) {
           <canvas ref={canvas} aria-label="Scan with your phone" />
           <p><a href={pair.url} target="_blank" rel="noreferrer">Open phone capture link</a></p>
         </>}
-        <p role="status">{messages[status?.state]}</p>
+        <p role="status">{status && messages[status.state]}</p>
         {status?.state === "READY" && <button type="button" disabled={busy || disabled} onClick={() => closePair(true)}>
           Review phone photo draft
         </button>}
         <button type="button" className="secondary" disabled={busy} onClick={() => closePair(false)}>
-          {active.has(status?.state) ? "Cancel phone capture" : "Close phone capture"}
+          {status && active.has(status.state) ? "Cancel phone capture" : "Close phone capture"}
         </button>
       </>}
       {error && <p role="alert">{error}</p>}

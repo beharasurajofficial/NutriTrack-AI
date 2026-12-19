@@ -150,7 +150,10 @@ def draft_meal(description: str, photo: bytes | None, quality_note: str) -> dict
         content.append({"image": {"format": "jpeg", "source": {"bytes": photo}}})
     for attempt in range(2):
         try:
-            return _normalize_draft(_decode_draft(_converse(DRAFT_PROMPT, content)), quality_note)
+            draft = _normalize_draft(_decode_draft(_converse(DRAFT_PROMPT, content)), quality_note)
+            draft["modelId"] = _model()
+            draft["promptVersion"] = "meal-draft-v1.1"
+            return draft
         except InferenceUnavailable as exc:
             if attempt or exc.reason not in {
                 "invalid_json", "invalid_draft_shape", "ambiguous_draft", "invalid_draft_name",

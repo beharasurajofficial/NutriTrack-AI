@@ -1,22 +1,28 @@
 import React, { useState } from "react";
 import { request } from "./api";
 
-export function History({ selectedDate, disabled, onSessionExpired }) {
+interface HistoryResult {
+  start: string; end: string; loggedDays: number; days: number; averageLoggedKcal: number | null;
+  workoutMinutes: number; intake: { date: string; kcal: number }[]; weights: { date: string; kg: number }[];
+}
+export function History({ selectedDate, disabled, onSessionExpired }: {
+  selectedDate: string; disabled: boolean; onSessionExpired: (message: string) => void;
+}) {
   const [start, setStart] = useState(selectedDate);
   const [end, setEnd] = useState(selectedDate);
-  const [result, setResult] = useState(null);
+  const [result, setResult] = useState<HistoryResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  async function load(event) {
+  async function load(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
     setError("");
     try {
-      setResult(await request("/api/v1/analytics?" + new URLSearchParams({ start, end })));
+      setResult(await request<HistoryResult>("/api/v1/analytics?" + new URLSearchParams({ start, end })));
     } catch (failure) {
-      if (failure.status === 401) onSessionExpired(failure.message);
-      else setError(failure.message);
+      if (failure instanceof Error && 'status' in failure && failure.status === 401) onSessionExpired(failure.message);
+      else setError(failure instanceof Error ? failure.message : 'History unavailable.');
       setResult(null);
     } finally {
       setBusy(false);

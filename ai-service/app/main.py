@@ -26,6 +26,8 @@ class MealDraft(BaseModel):
     gramsMax: FiniteFloat | None = None
     ingredients: list[str] | None = None
     cookingMethod: str | None = None
+    modelId: str | None = None
+    promptVersion: str | None = None
 
 
 class DayTotal(BaseModel):

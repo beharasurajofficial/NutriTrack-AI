@@ -128,7 +128,7 @@ function Dashboard({ onSignInRequired }) {
     setKcal(result.kcal ?? "");
     setMacros(Object.fromEntries(macroFields.map(([key]) => [key, result[key] ?? ""])));
     setProvenance({ sourceKind: result.sourceKind ?? result.source ?? "manual",
-      sourceRef: result.sourceRef, portionGrams: result.portionGrams });
+      sourceRef: result.sourceRef ?? (result.modelId && result.promptVersion ? result.modelId + ' / ' + result.promptVersion : undefined), portionGrams: result.portionGrams });
   }
 
   function clearMealForm() {
@@ -287,6 +287,23 @@ function Dashboard({ onSignInRequired }) {
             })}>Get private photo link</button>
             {photoUrl && <a href={photoUrl} target="_blank" rel="noreferrer">Open meal photo (expires in two minutes)</a>}
           </div>}
+          {draft?.catalogMatch && <details className="entry">
+            <summary>Nutrition catalog match</summary>
+            <p>{draft.catalogMatch.name} · {draft.catalogMatch.preparation}. Confirm the preparation and enter a measured or estimated portion.</p>
+            <form className="entry" onSubmit={event => {
+              event.preventDefault();
+              const grams = Number(new FormData(event.currentTarget).get("grams"));
+              const match = draft.catalogMatch;
+              const portion = value => value == null ? null : Number((value * grams / 100).toFixed(2));
+              useDraft({name: match.name, kcal: portion(match.kcalPer100), proteinG: portion(match.proteinPer100),
+                carbsG: portion(match.carbsPer100), fatG: portion(match.fatPer100), source: "catalog",
+                sourceRef: "USDA FDC " + match.fdcId + " / " + match.sourceRevision, portionGrams: grams,
+                notes: "Catalog estimate for the selected portion. Check the recipe before saving."});
+            }}>
+              <label>Catalog portion (grams)<input name="grams" type="number" required min="0.01" max="9999" step="0.01" /></label>
+              <button disabled={busy}>Use catalog nutrition values</button>
+            </form>
+          </details>}
           {draft?.source === "bedrock" && <div className="entry">
             {(draft.gramsMin != null || draft.gramsMax != null) && <p>Estimated portion: {
               draft.gramsMin != null && draft.gramsMax != null ? draft.gramsMin + "–" + draft.gramsMax :

@@ -1,34 +1,36 @@
-let refreshing;
-async function refresh() {
+type SessionStatus = { authenticated: boolean };
+type CsrfToken = { headerName: string; token: string };
+let refreshing: Promise<void> | undefined;
+async function refresh(): Promise<void> {
   const operation = async () => {
-    const current = await request("/api/v1/session", {}, false);
+    const current = await request<SessionStatus>("/api/v1/session", {}, false);
     if (!current.authenticated) await write("/api/v1/auth/refresh");
   };
   if (!refreshing) {
-    refreshing = (navigator.locks ? navigator.locks.request("nt-refresh", operation) : operation())
+    refreshing = (async () => { if (navigator.locks) await navigator.locks.request("nt-refresh", operation); else await operation(); })()
       .finally(() => { refreshing = undefined; });
   }
   return refreshing;
 }
 
-export async function request(path, options = {}, retry = true) {
+export async function request<T = unknown>(path: string, options: RequestInit = {}, retry = true): Promise<T> {
   const response = await fetch(path, { ...options, cache: "no-store" });
   if (retry && path === "/api/v1/session" && response.ok && !(await response.clone().json()).authenticated
       && response.headers.get("X-Refresh") === "available") {
     try {
       await refresh();
-      return request(path, options, false);
+      return request<T>(path, options, false);
     } catch {
-      return { authenticated: false };
+      return { authenticated: false } as T;
     }
   }
   if (retry && response.status === 401 && path.startsWith("/api/v1/") && !path.startsWith("/api/v1/auth/")
       && path !== "/api/v1/csrf") {
     await refresh();
-    return request(path, options, false);
+    return request<T>(path, options, false);
   }
   if (!response.ok) {
-    const messages = {
+    const messages: Record<number, string> = {
       400: "Check the fields and try again.",
       401: "Sign in to continue.",
       409: "This entry has already been submitted with different values.",
@@ -45,16 +47,16 @@ export async function request(path, options = {}, retry = true) {
     });
   }
   const body = await response.text();
-  return body ? JSON.parse(body) : undefined;
+  return (body ? JSON.parse(body) : undefined) as T;
 }
 
-export async function write(path, options = {}) {
-  const token = await request("/api/v1/csrf");
-  return request(path, { method: "POST", ...options, headers: {
-    ...options.headers, [token.headerName]: token.token,
-  } });
+export async function write<T = unknown>(path: string, options: RequestInit = {}): Promise<T> {
+  const token = await request<CsrfToken>("/api/v1/csrf");
+  const headers = new Headers(options.headers);
+  headers.set(token.headerName, token.token);
+  return request<T>(path, { method: "POST", ...options, headers });
 }
 
-export function create(path, body) {
-  return write(path, { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+export function create<T = unknown>(path: string, body: unknown): Promise<T> {
+  return write<T>(path, { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 }

@@ -73,7 +73,7 @@ def test_bedrock_image_and_assistant_contract(client, monkeypatch):
     monkeypatch.setenv("BEDROCK_MODEL_ID", "test-model")
     monkeypatch.setattr(inference, "_client", Bedrock)
     result = client.post("/v1/vision/analyze", files={"photo": ("meal.jpg", photo_bytes())})
-    assert result.json() == {"name": "Dal", "kcal": 250.25, "notes": "Portion estimated.", "source": "bedrock"}
+    assert result.json() == {"name": "Dal", "kcal": 250.25, "notes": "Portion estimated.", "source": "bedrock", "modelId": "test-model", "promptVersion": "meal-draft-v1.1"}
     image = requests[0]["messages"][0]["content"][1]["image"]
     assert image["format"] == "jpeg" and image["source"]["bytes"].startswith(b"\xff\xd8")
     assert requests[0]["modelId"] == "test-model"
@@ -151,6 +151,7 @@ def test_recovers_one_malformed_photo_response_and_returns_quantities(client, mo
         "name": "Dal and rice", "kcal": 412.35, "notes": "Estimated", "source": "bedrock",
         "proteinG": 15.13, "carbsG": 72, "fatG": 8, "gramsMin": 250, "gramsMax": 350,
         "ingredients": ["lentils", "rice"], "cookingMethod": "boiled",
+        "modelId": "test-model", "promptVersion": "meal-draft-v1.1",
     }
 
 

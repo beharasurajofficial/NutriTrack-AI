@@ -28,8 +28,10 @@ class InferenceClient {
     private static final BigDecimal MAX_KCAL = new BigDecimal("99999.99");
     private static final Set<String> SOURCES = Set.of("mock", "bedrock");
     private final RestClient client;
+    private final FoodCatalogController catalog;
 
-    InferenceClient(RestClient.Builder builder, @Value("${pilot.ai.base-url}") String baseUrl) {
+    InferenceClient(RestClient.Builder builder, @Value("${pilot.ai.base-url}") String baseUrl, FoodCatalogController catalog) {
+        this.catalog = catalog;
         var transport = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
             .connectTimeout(Duration.ofSeconds(2)).build();
         var factory = new JdkClientHttpRequestFactory(transport);
@@ -85,7 +87,8 @@ class InferenceClient {
             logger.warn("AI service returned invalid draft: request_id={}", requestId);
             throw unavailable();
         }
-        return draft;
+        if (draft.modelId() != null && draft.modelId().length() > 140 || draft.promptVersion() != null && draft.promptVersion().length() > 40) throw unavailable();
+        return "bedrock".equals(draft.source()) ? draft.withCatalog(catalog.exactMatch(draft.name())) : draft;
     }
 
     private static boolean validQuantity(BigDecimal value) {

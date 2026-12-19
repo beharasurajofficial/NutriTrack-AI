@@ -34,6 +34,16 @@ class FoodCatalogController {
         this.client = builder.baseUrl("https://api.nal.usda.gov").requestFactory(factory).build();
     }
 
+    Food exactMatch(String name) {
+        List<Food> matches = db.sql("""
+            SELECT fdc_id, name, preparation, kcal_per100, protein_per100, carbs_per100, fat_per100, source_revision
+            FROM food_catalog WHERE lower(name)=lower(:name)
+                OR lower(:name)=ANY(regexp_split_to_array(lower(search_terms),' +'))
+            LIMIT 2
+            """).param("name",name.strip()).query(Food.class).list();
+        return matches.size()==1 && matches.getFirst().kcalPer100()!=null ? matches.getFirst() : null;
+    }
+
     @GetMapping
     SearchResult search(@RequestParam(defaultValue = "") String q, @RequestParam(defaultValue = "false") boolean live) {
         String query = q.strip();

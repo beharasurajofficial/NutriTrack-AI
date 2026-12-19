@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "vite build"
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "qrcode": "1.5.4",
@@ -13,6 +14,10 @@
   },
   "devDependencies": {
     "@playwright/test": "1.66.0",
+    "@types/qrcode": "1.5.5",
+    "@types/react": "19.2.2",
+    "@types/react-dom": "19.2.2",
+    "typescript": "5.9.3",
     "vite": "7.3.8"
   }
 }
