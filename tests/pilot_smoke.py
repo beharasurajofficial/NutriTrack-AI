@@ -204,7 +204,7 @@ def check_accounts(operator_login):
     exported = request("/api/v1/account/export")
     assert exported["account"] == email and exported["profile"] == profile
     assert exported["meals"] == []
-    assert set(exported) == {"version", "account", "profile", "nutritionGoals", "nutritionGoalHistory", "calorieTargetHistory", "meals", "mealItems", "workouts", "weights", "activity"}
+    assert set(exported) == {"version", "account", "accountId", "profile", "nutritionGoals", "nutritionGoalHistory", "calorieTargetHistory", "meals", "mealItems", "workouts", "weights", "activity"}
     new_password = uuid.uuid4().hex
     request("/api/v1/account/password", "POST", json.dumps({"currentPassword": "wrong-password", "newPassword": new_password}).encode(), 400, headers)
     request("/api/v1/account/password", "POST", json.dumps({"currentPassword": password, "newPassword": new_password}).encode(), 204, headers)
@@ -310,6 +310,8 @@ def main():
     catalog = request("/api/v1/foods/catalog?q=chana")
     assert catalog["foods"][0]["fdcId"] == 173757
     assert catalog["foods"][0]["kcalPer100"] == 164
+    sambar = request("/api/v1/foods/catalog?q=sambar")["foods"]
+    assert sambar[0]["fdcId"] == 2707430 and sambar[0]["kcalPer100"] == 86
     if os.environ.get("PILOT_TEST_AI_OFFLINE") == "1":
         body, headers = multipart(description="Dal and rice")
         request("/api/v1/analyses", "POST", body, 503, headers)

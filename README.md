@@ -101,6 +101,4 @@ email delivery. Verify backup restore, backup retention, incident contacts,
 security scans, physical iPhone Safari testing and a consented weighed-meal
 evaluation. The pilot remains private and invitation-based.
 
-The architecture still calls for a richer nutrition catalog, meal items,
-effective-dated goals, TypeScript conversion, full Java CDK host management,
-and release documentation. See infrastructure/MUMBAI.md for deployment details.
+The runtime uses TypeScript, multi-item meals and effective-dated nutrition targets. The AI service includes an evaluation harness. For the remaining deployment and validation requirements, see documentation/architecture.md and infrastructure/MUMBAI.md.

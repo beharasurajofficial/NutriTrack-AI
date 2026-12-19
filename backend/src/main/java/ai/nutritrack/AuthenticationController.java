@@ -101,6 +101,8 @@ class AuthenticationController {
             event(owner, "login_failed");
             return;
         }
+        if (admin) db.sql("INSERT INTO pilot_owners VALUES (:owner,gen_random_uuid()) ON CONFLICT DO NOTHING")
+            .param("owner",owner).update();
         // Rotate the session used exclusively for CSRF.
         if (request.getSession(false) != null) request.changeSessionId();
         tokens.start(owner, request, response);
@@ -133,6 +135,9 @@ class AuthenticationController {
                 .param("email", owner).param("hash", passwords.encode(input.password())).update() == 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT);
         }
+        if (db.sql("INSERT INTO pilot_owners SELECT email,account_id FROM pilot_accounts WHERE email=:owner ON CONFLICT DO NOTHING")
+                .param("owner",owner).update() != 1)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Existing identity unavailable");
         send(owner, "verify");
         event(owner, "registered");
     }
@@ -239,7 +244,7 @@ class AuthenticationController {
                 "calorie_target_history", "nutrition_goal_history", "nutrition_goals", "meals", "weight_logs", "workouts", "pilot_profiles")) {
             db.sql("DELETE FROM " + table + " WHERE owner=:owner").param("owner", owner).update();
         }
-        db.sql("DELETE FROM pilot_accounts WHERE email=:owner").param("owner", owner).update();
+        db.sql("DELETE FROM pilot_owners WHERE owner=:owner").param("owner", owner).update();
         tokens.clear(response);
     }
 

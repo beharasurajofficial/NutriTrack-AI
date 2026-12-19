@@ -54,6 +54,7 @@ class AccountController {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("version", 1);
         data.put("account", owner);
+        data.put("accountId", database.sql("SELECT account_id FROM pilot_owners WHERE owner=:owner").param("owner", owner).query(java.util.UUID.class).single());
         data.put("profile", profile(principal, null));
         data.put("nutritionGoals", database.sql("""
             SELECT maintenance_kcal, height_cm, age, equation, activity_factor, protein_target_g, fat_target_g, component_mode

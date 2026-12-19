@@ -21,6 +21,7 @@ jobs:
         run: |
           CDK_OUTDIR=cdk.out mvn -B -ntp compile exec:java
           test -s cdk.out/NutriTrackMedia.template.json
+          test -s cdk.out/NutriTrackPilotMonitoring.template.json
   smoke:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -39,11 +40,14 @@ jobs:
         run: |
           python -m pip install -r requirements.txt -r requirements-test.txt
           python -m pytest -q
+      - name: Scan checked-out secrets
+        run: docker run --rm -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.24.3 dir /repo --redact --no-banner
       - name: Validate pilot rollout files
         run: |
           bash -n infrastructure/load-pilot-secrets.sh
           bash -n infrastructure/check-pilot-backup.sh
           bash -n infrastructure/deploy-pilot.sh
+          bash -n backend/mvnw
           PILOT_IMAGE=example.invalid/nutritrack@sha256:0000000000000000000000000000000000000000000000000000000000000000 \
             PILOT_AI_IMAGE=example.invalid/nutritrack@sha256:1111111111111111111111111111111111111111111111111111111111111111 \
             docker compose -f infrastructure/compose.pilot.yaml config --quiet
@@ -66,6 +70,7 @@ jobs:
         run: |
           npm ci
           npm test
+          npm audit --audit-level=high
           npm run typecheck
           npx playwright install --with-deps chromium
           npx playwright test

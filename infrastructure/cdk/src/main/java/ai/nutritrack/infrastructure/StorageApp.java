@@ -34,6 +34,7 @@ public final class StorageApp {
                 .build()))
             .build();
         CfnOutput.Builder.create(stack, "MealMediaBucket").value(media.getBucketName()).build();
+        PilotMonitoring.define(app);
         app.synth();
     }
 }
