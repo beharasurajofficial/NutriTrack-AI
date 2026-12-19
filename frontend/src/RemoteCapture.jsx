@@ -47,8 +47,21 @@ export function RemoteCapture({ disabled, onDraft, onSessionExpired }) {
         else timer = setTimeout(poll, 5000);
       }
     }
-    poll();
+    let stream;
+    if ("EventSource" in window) {
+      stream = new EventSource("/api/v1/capture-sessions/" + pair.id + "/events");
+      stream.addEventListener("capture", event => {
+        const result = JSON.parse(event.data);
+        setStatus(result);
+        if (!active.has(result.state)) stream.close();
+      });
+      stream.onerror = () => {
+        stream.close();
+        poll();
+      };
+    } else poll();
     return () => {
+      stream?.close();
       controller.abort();
       clearTimeout(timer);
     };

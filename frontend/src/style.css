@@ -29,3 +29,4 @@ li { display: flex; justify-content: space-between; align-items: center; gap: .5
 .row-actions { display: flex; gap: .4rem; }
 .macro-totals { display: flex; flex-wrap: wrap; gap: .75rem; }
 @media (max-width: 680px) { .grid { grid-template-columns: 1fr; } }
+.camera-preview { width: 100%; border-radius: 0.5rem; }

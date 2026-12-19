@@ -23,6 +23,14 @@ class CaptureController {
     private final AnalysisController analysis;
     private final ObjectMapper json;
     private final SecureRandom random = new SecureRandom();
+    private final java.util.concurrent.ExecutorService streams =
+        new java.util.concurrent.ThreadPoolExecutor(0, 12, 30, java.util.concurrent.TimeUnit.SECONDS,
+            new java.util.concurrent.SynchronousQueue<>());
+
+    @jakarta.annotation.PreDestroy
+    void closeStreams() {
+        streams.shutdownNow();
+    }
 
     CaptureController(JdbcClient database, AnalysisController analysis, ObjectMapper json) {
         this.database = database;
@@ -75,6 +83,40 @@ class CaptureController {
                 return new CaptureStatus(state, new AnalysisController.Draft(row.getString("draft_name"),
                     kcal, row.getString("draft_notes"), row.getString("draft_source")));
             }).optional().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    @GetMapping(value="/capture-sessions/{id}/events", produces="text/event-stream")
+    org.springframework.web.servlet.mvc.method.annotation.SseEmitter events(Principal principal, @PathVariable UUID id) {
+        CaptureStatus initial = status(principal, id);
+        String owner = principal.getName();
+        var emitter = new org.springframework.web.servlet.mvc.method.annotation.SseEmitter(25_000L);
+        var closed = new java.util.concurrent.atomic.AtomicBoolean(false);
+        emitter.onCompletion(() -> closed.set(true));
+        emitter.onTimeout(() -> closed.set(true));
+        emitter.onError(error -> closed.set(true));
+        try {
+            streams.execute(() -> {
+                try {
+                    CaptureStatus current = initial;
+                    for (int i = 0; i < 20 && !closed.get(); i++) {
+                        emitter.send(org.springframework.web.servlet.mvc.method.annotation.SseEmitter.event()
+                            .name("capture").data(current).reconnectTime(2000));
+                        if (!java.util.Set.of("CREATED", "REDEEMED", "ANALYZING").contains(current.state())) break;
+                        Thread.sleep(1000);
+                        current = status(() -> owner, id);
+                    }
+                    emitter.complete();
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    emitter.complete();
+                } catch (Exception failure) {
+                    emitter.complete();
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException busy) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS);
+        }
+        return emitter;
     }
 
     @DeleteMapping("/capture-sessions/{id}")

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { create, request, write } from "./api";
-import { BarcodeLookup, VoiceDescription } from "./CaptureTools";
+import { BarcodeLookup, VoiceDescription, LiveCamera } from "./CaptureTools";
 import { NutritionAssistant, NutritionSettings, NutritionSummary } from "./Nutrition";
 import { RemoteCapture } from "./RemoteCapture";
 import { FoodCatalog } from "./FoodCatalog";
@@ -29,6 +29,7 @@ function Dashboard({ onSignInRequired }) {
   const [editingMeal, setEditingMeal] = useState(null);
   const [provenance, setProvenance] = useState({});
   const [captureType, setCaptureType] = useState("file");
+  const [cameraPhoto, setCameraPhoto] = useState(null);
   const [description, setDescription] = useState("");
   const [account, setAccount] = useState(null);
   const [profile, setProfile] = useState(null);
@@ -239,7 +240,7 @@ function Dashboard({ onSignInRequired }) {
           <form onSubmit={(event) => submit(event, async (data) => {
             const input = new FormData();
             const description = String(data.get("description")).trim();
-            const photo = data.get("photo");
+            const photo = cameraPhoto ?? data.get("photo");
             if (!description && !photo?.size) throw new Error("Enter a meal description or choose a photo.");
             if (photo?.size > 8 * 1024 * 1024) throw new Error("Choose a photo smaller than 8 MB.");
             if (description) input.append("description", description);
@@ -256,11 +257,12 @@ function Dashboard({ onSignInRequired }) {
             if (job.photoAvailable) setPhotoJob(id);
           })}>
             <VoiceDescription value={description} onChange={setDescription} disabled={busy} />
-            <label>Photo input<select value={captureType} onChange={(event) => setCaptureType(event.target.value)}>
+            <label>Photo input<select value={captureType} onChange={(event) => { setCaptureType(event.target.value); setCameraPhoto(null); }}>
               <option value="file">Choose photo</option><option value="camera">Use camera</option>
             </select></label>
             <label>Meal photo<input key={captureType} name="photo" type="file" accept="image/jpeg,image/png"
-              capture={captureType === "camera" ? "environment" : undefined} /></label>
+              capture={captureType === "camera" ? "environment" : undefined} onChange={() => setCameraPhoto(null)} /></label>
+            {captureType === "camera" && <LiveCamera disabled={busy} onPhoto={setCameraPhoto} />}
             <button className="secondary" disabled={busy}>Estimate meal</button>
           </form>
           <BarcodeLookup disabled={busy} onDraft={useDraft} onSessionExpired={onSignInRequired} />

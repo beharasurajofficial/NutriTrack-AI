@@ -155,3 +155,73 @@ export function BarcodeLookup({ disabled, onDraft, onSessionExpired }) {
     </form>}
   </details>;
 }
+
+export function LiveCamera({ disabled, onPhoto }) {
+  const video = useRef(null);
+  const stream = useRef(null);
+  const generation = useRef(0);
+  const [open, setOpen] = useState(false);
+  const [message, setMessage] = useState("");
+
+  function stop() {
+    generation.current++;
+    stream.current?.getTracks().forEach(track => track.stop());
+    stream.current = null;
+    if (video.current) video.current.srcObject = null;
+    setOpen(false);
+  }
+
+  useEffect(() => () => {
+    generation.current++;
+    stream.current?.getTracks().forEach(track => track.stop());
+  }, []);
+
+  async function start() {
+    stop();
+    const attempt = generation.current;
+    setMessage("");
+    onPhoto(null);
+    try {
+      const camera = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: "environment" } }, audio: false,
+      });
+      if (generation.current !== attempt) {
+        camera.getTracks().forEach(track => track.stop());
+        return;
+      }
+      stream.current = camera;
+      video.current.srcObject = camera;
+      setOpen(true);
+      await video.current.play();
+    } catch {
+      stop();
+      setMessage("Camera unavailable. Use the photo picker instead.");
+    }
+  }
+
+  function take() {
+    const canvas = document.createElement("canvas");
+    canvas.width = video.current.videoWidth;
+    canvas.height = video.current.videoHeight;
+    if (!canvas.width || !canvas.height) return;
+    const current = generation.current;
+    canvas.getContext("2d").drawImage(video.current, 0, 0);
+    canvas.toBlob(blob => {
+      if (generation.current !== current || !blob) return;
+      onPhoto(new File([blob], "meal-camera.jpg", { type: "image/jpeg" }));
+      stop();
+      setMessage("Photo ready. Estimate the meal or retake.");
+    }, "image/jpeg", 0.85);
+  }
+
+  if (!navigator.mediaDevices?.getUserMedia) return null;
+  return <div className="entry">
+    <video ref={video} hidden={!open} playsInline muted className="camera-preview" />
+    {!open && <button type="button" className="secondary" disabled={disabled} onClick={start}>Open live camera / retake</button>}
+    {open && <>
+      <button type="button" disabled={disabled} onClick={take}>Take photo</button>
+      <button type="button" className="secondary" onClick={stop}>Close camera</button>
+    </>}
+    {message && <p role="status">{message}</p>}
+  </div>;
+}

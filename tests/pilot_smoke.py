@@ -85,6 +85,21 @@ def check_async_analysis():
     request(path, "POST", body, 409, headers)
 
 
+def check_capture_events():
+    headers = {**csrf(), "Content-Type": "application/json"}
+    capture = request("/api/v1/capture-sessions", "POST", headers=headers)
+    path = "/api/v1/capture-sessions/" + capture["id"]
+    with CLIENT.open(urllib.request.Request(BASE + path + "/events"), timeout=5) as stream:
+        assert stream.headers["Content-Type"].startswith("text/event-stream")
+        for line in stream:
+            if line.startswith(b"data:"):
+                assert json.loads(line[5:])["state"] == "CREATED"
+                break
+        else:
+            raise AssertionError("No capture event received")
+    request(path, "DELETE", expected=204, headers=csrf())
+
+
 def check_fitness():
     for endpoint, fields, invalid in [
         ("/api/v1/workouts", {"activity": "Strength training", "minutes": 40, "sets": 3, "reps": 10, "loadKg": 20}, {"minutes": 0}),
@@ -288,6 +303,7 @@ def main():
     assert request(listing) == []
     check_analysis()
     check_async_analysis()
+    check_capture_events()
     check_fitness()
     check_nutrition()
     check_accounts(login)
