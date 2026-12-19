@@ -20,6 +20,21 @@
           <button>Sign in</button>
         </form>
         <button id="show-registration" class="secondary entry-toggle" type="button">Sign up with invitation</button>
+        <details>
+          <summary>Forgot password or need a verification link?</summary>
+          <form id="mail-request" method="post">
+            <label>Account email<input name="email" type="email" required maxlength="254"></label>
+            <button value="forgot">Send password reset link</button>
+            <button value="resend">Resend verification link</button>
+          </form>
+        </details>
+      </section>
+      <section id="email-action" class="card sign-in" hidden>
+        <form method="post">
+          <label>New password<input type="password" name="password" autocomplete="new-password" minlength="12" maxlength="72" required></label>
+          <button>Reset password</button>
+        </form>
+        <a href="/">Return to sign-in</a>
       </section>
       <section id="registration" class="card sign-in" hidden>
         <h2>Create pilot account</h2>

@@ -3,6 +3,20 @@ spring:
     user:
       name: ${PILOT_USERNAME}
       password: ${PILOT_PASSWORD_HASH}
+  mail:
+    host: ${SMTP_HOST:email-smtp.ap-south-1.amazonaws.com}
+    port: ${SMTP_PORT:587}
+    username: ${SMTP_USERNAME:}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      mail.smtp:
+        auth: ${SMTP_SECURE:true}
+        starttls.enable: ${SMTP_SECURE:true}
+        starttls.required: ${SMTP_SECURE:true}
+        ssl.checkserveridentity: true
+        connectiontimeout: 5000
+        timeout: 5000
+        writetimeout: 5000
   servlet:
     multipart:
       max-file-size: 8MB

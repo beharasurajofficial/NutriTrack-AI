@@ -1,5 +1,53 @@
 import { expect, test } from "@playwright/test";
 import { fileURLToPath } from "node:url";
+import { randomUUID } from "node:crypto";
+
+test("verifies an invitation, renews access and deletes the participant", async ({ page, request }) => {
+  const email = randomUUID() + "@example.test";
+  const password = randomUUID();
+  const origin = process.env.TEST_ORIGIN || "http://localhost:8080";
+  async function post(path, options = {}) {
+    const token = await (await request.get(origin + "/api/v1/csrf")).json();
+    const result = await request.post(origin + path, { ...options, headers: { [token.headerName]: token.token } });
+    expect(result.ok()).toBeTruthy();
+    return result;
+  }
+  await post("/login", { form: { username: process.env.PILOT_USERNAME, password: process.env.PILOT_PASSWORD } });
+  const { code } = await (await post("/api/v1/invites")).json();
+  await post("/logout");
+  await page.goto(origin);
+  await page.getByText("Sign up with invitation").click();
+  const signup = page.locator("#registration");
+  await signup.getByLabel("Email").fill(email);
+  await signup.getByLabel("Invitation code").fill(code);
+  await signup.getByLabel("Password").fill(password);
+  await signup.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByRole("status")).toContainText("Check your email");
+  const inbox = (process.env.MAILPIT_URL || "http://127.0.0.1:8025") + "/api/v1";
+  let message;
+  await expect.poll(async () => {
+    const result = await (await request.get(inbox + "/messages")).json();
+    message = result.messages.find(item => item.To.some(recipient => recipient.Address === email));
+    return Boolean(message);
+  }).toBe(true);
+  const { Text } = await (await request.get(inbox + "/message/" + message.ID)).json();
+  await page.goto("about:blank");
+  await page.goto(Text.match(/https?:[^\s]+#verify=[\w-]+/)[0]);
+  await page.getByRole("button", { name: "Verify email" }).click();
+  await expect(page.getByRole("status")).toContainText("Email verified");
+  await page.getByLabel("Username").fill(email);
+  await page.locator("#sign-in").getByLabel("Password", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByText("Account security")).toBeVisible();
+  await page.context().clearCookies({ name: "nt_access" });
+  await page.reload();
+  await page.getByText("Account security").click();
+  await page.getByText("Delete account", { exact: true }).click();
+  await page.getByLabel("Confirm current password").fill(password);
+  await page.getByLabel("Type DELETE").fill("DELETE");
+  await page.getByRole("button", { name: "Permanently delete account" }).click();
+  await expect(page.getByRole("status")).toContainText("Account deleted");
+});
 
 test("renders the heading and sign-in without JavaScript", async ({ browser }) => {
   const context = await browser.newContext({ javaScriptEnabled: false });

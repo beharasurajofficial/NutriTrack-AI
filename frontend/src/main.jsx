@@ -174,6 +174,18 @@ function Dashboard({ onSignInRequired }) {
           <label>New password<input type="password" name="newPassword" autoComplete="new-password" required minLength={12} maxLength={72} /></label>
           <button disabled={busy}>Change password</button>
         </form>
+        <details>
+          <summary>Delete account</summary>
+          <p>This permanently deletes your profile, logs, goals and drafts. Encrypted backups expire separately.</p>
+          <form className="entry" onSubmit={event => submit(event, async data => {
+            await create(api + "/account/delete", Object.fromEntries(data));
+            onSignInRequired("Account deleted.");
+          })}>
+            <label>Confirm current password<input name="currentPassword" type="password" autoComplete="current-password" required /></label>
+            <label>Type DELETE<input name="confirmation" pattern="DELETE" required /></label>
+            <button disabled={busy}>Permanently delete account</button>
+          </form>
+        </details>
       </details>}
       {profile && <details className="card profile-card" open={!profile.displayName}>
         <summary>Profile and daily calorie target</summary>

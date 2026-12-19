@@ -27,6 +27,8 @@ services:
       SPRING_CONFIG_IMPORT: configtree:/run/secrets/
       PILOT_USERNAME: ${PILOT_USERNAME:-pilot}
       PILOT_SECURE_COOKIE: "true"
+      AUTH_ORIGIN: ${AUTH_ORIGIN:-https://nutritrack.100-61-193-138.sslip.io}
+      AUTH_FROM: ${AUTH_FROM:-beharasurajofficial@gmail.com}
       AI_SERVICE_URL: ${AI_SERVICE_URL:-http://ai-service:8000}
       PILOT_AI_DAILY_LIMIT: ${PILOT_AI_DAILY_LIMIT:-10}
       PILOT_USDA_API_KEY: ${PILOT_USDA_API_KEY:-}
@@ -35,6 +37,8 @@ services:
         target: spring.datasource.password
       - source: pilot_password_hash
         target: PILOT_PASSWORD_HASH
+      - source: jwt_secret
+        target: JWT_SECRET
     ports:
       - "127.0.0.1:8080:8080"
     networks: [edge, data, inference]
@@ -83,6 +87,8 @@ networks:
 volumes:
   pilot-db:
 secrets:
+  jwt_secret:
+    file: ${PILOT_SECRET_DIR:-/etc/nutritrack/secrets}/jwt_secret
   postgres_password:
     file: ${PILOT_SECRET_DIR:-/etc/nutritrack/secrets}/postgres_password
   pilot_password_hash:

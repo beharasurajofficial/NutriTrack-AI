@@ -1,6 +1,7 @@
 import http.cookiejar
 import json
 import os
+import re
 from pathlib import Path
 import time
 import urllib.error
@@ -11,8 +12,9 @@ import uuid
 BASE = os.environ.get("PILOT_BASE_URL", "http://127.0.0.1:8080").rstrip("/")
 MEALS = "/api/v1/meals"
 DAY = "2026-12-12"
+COOKIES = http.cookiejar.CookieJar()
 CLIENT = urllib.request.build_opener(
-    urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar())
+    urllib.request.HTTPCookieProcessor(COOKIES)
 )
 
 
@@ -83,6 +85,32 @@ def check_fitness():
         assert request(listing) == []
 
 
+def mail_token(email, purpose):
+    inbox = os.environ.get("MAILPIT_URL", "http://127.0.0.1:8025") + "/api/v1"
+    for _ in range(30):
+        with urllib.request.urlopen(inbox + "/messages", timeout=3) as response:
+            messages = json.load(response)["messages"]
+        for item in messages:
+            if not any(recipient["Address"] == email for recipient in item["To"]):
+                continue
+            with urllib.request.urlopen(inbox + "/message/" + item["ID"], timeout=3) as response:
+                match = re.search("#" + purpose + r"=([A-Za-z0-9_-]{43})", json.load(response)["Text"])
+                if match:
+                    return match.group(1)
+        time.sleep(0.2)
+    raise AssertionError("Mail delivery timed out")
+
+
+def login_user(email, password, expected=204):
+    request("/login", "POST", urllib.parse.urlencode({"username": email, "password": password}).encode(),
+            expected, {**csrf(), "Content-Type": "application/x-www-form-urlencoded"})
+
+
+def auth_post(action, data, expected=204):
+    request("/api/v1/auth/" + action, "POST", json.dumps(data).encode(), expected,
+            {**csrf(), "Content-Type": "application/json"})
+
+
 def check_accounts(operator_login):
     headers = {**csrf(), "Content-Type": "application/json"}
     code = request("/api/v1/invites", "POST", headers=headers)["code"]
@@ -95,10 +123,23 @@ def check_accounts(operator_login):
     headers = {**csrf(), "Content-Type": "application/json"}
     request("/api/v1/auth/register", "POST", registration, 201, headers)
     request("/api/v1/auth/register", "POST", registration, 400, headers)
+    login_user(email, password, 401)
+    token = mail_token(email, "verify")
+    auth_post("verify", {"token": token})
+    auth_post("verify", {"token": token}, 400)
     request("/login", "POST", urllib.parse.urlencode({
         "username": email.upper(), "password": password
     }).encode(), 204, {**csrf(), "Content-Type": "application/x-www-form-urlencoded"})
     assert request("/api/v1/account") == {"operator": False}
+    refresh = next(cookie for cookie in COOKIES if cookie.name == "nt_refresh")
+    assert refresh.has_nonstandard_attr("HttpOnly")
+    request("/api/v1/auth/refresh", "POST", expected=403)
+    auth_post("refresh", {})
+    assert next(cookie.value for cookie in COOKIES if cookie.name == "nt_refresh") != refresh.value
+    COOKIES.set_cookie(refresh)
+    auth_post("refresh", {}, 401)
+    assert not request("/api/v1/session")["authenticated"]
+    login_user(email, password)
     assert request(MEALS + "?date=" + DAY) == []
     request(MEALS + "/" + owner_entry["id"], "DELETE", expected=404, headers=csrf())
     request("/api/v1/invites", "POST", expected=403, headers=csrf())
@@ -117,7 +158,22 @@ def check_accounts(operator_login):
     for submitted, status in ((password, 401), (new_password, 204)):
         request("/login", "POST", urllib.parse.urlencode({"username": email, "password": submitted}).encode(), status,
                 {**csrf(), "Content-Type": "application/x-www-form-urlencoded"})
-    request("/logout", "POST", expected=204, headers=csrf())
+    auth_post("forgot", {"email": email}, 202)
+    replacement = uuid.uuid4().hex
+    reset = {"token": mail_token(email, "reset"), "password": replacement}
+    auth_post("reset", reset)
+    auth_post("reset", reset, 400)
+    assert not request("/api/v1/session")["authenticated"]
+    login_user(email, new_password, 401)
+    login_user(email, replacement)
+    for supplied, status in ((new_password, 400), (replacement, 204)):
+        request("/api/v1/account/delete", "POST",
+                json.dumps({"currentPassword": supplied, "confirmation": "DELETE"}).encode(), status,
+                {**csrf(), "Content-Type": "application/json"})
+    login_user(email, replacement, 401)
+    for _ in range(4):
+        login_user(email, replacement, 401)
+    login_user(email, replacement, 429)
     request("/login", "POST", operator_login, 204, {
         **csrf(), "Content-Type": "application/x-www-form-urlencoded"
     })

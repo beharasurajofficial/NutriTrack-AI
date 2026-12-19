@@ -49,7 +49,7 @@ function handleSubmit(event, operation) {
   return operation(data, form).catch((failure) => {
     showStatus(failure.message, true);
   }).finally(() => {
-    form.elements.password.value = "";
+    if (form.elements.password) form.elements.password.value = "";
     button.disabled = false;
   });
 }
@@ -68,7 +68,7 @@ registration.querySelector("form").addEventListener("submit", (event) => handleS
     throw failure;
   }
   form.reset();
-  showSignIn("Account created. Sign in with your email and password.");
+  showSignIn("Check your email to verify your account before signing in.");
 }));
 
 document.getElementById("show-registration").addEventListener("click", () => {
@@ -105,7 +105,38 @@ function openPhoneCapture() {
 }
 
 window.addEventListener("hashchange", openPhoneCapture);
-if (!openPhoneCapture()) {
+document.getElementById("mail-request").addEventListener("submit", event => {
+  const action = event.submitter?.value || "forgot";
+  handleSubmit(event, async data => {
+    await create("/api/v1/auth/" + action, Object.fromEntries(data));
+    showStatus("If the account is eligible, check your email for a link.");
+  });
+});
+
+function openMailAction() {
+  const params = new URLSearchParams(location.hash.slice(1));
+  const action = params.has("verify") ? "verify" : "reset";
+  const token = params.get(action);
+  if (!token) return false;
+  history.replaceState(null, "", location.pathname);
+  const section = document.getElementById("email-action");
+  signIn.hidden = true;
+  section.hidden = false;
+  const form = section.querySelector("form");
+  if (action === "verify") {
+    form.elements.password.disabled = true;
+    form.querySelector("label").hidden = true;
+    form.querySelector("button").textContent = "Verify email";
+  }
+  form.addEventListener("submit", event => handleSubmit(event, async data => {
+    await create("/api/v1/auth/" + action, { token, ...Object.fromEntries(data) });
+    section.hidden = true;
+    showSignIn(action === "verify" ? "Email verified. Sign in to continue." : "Password reset. Sign in again.");
+  }));
+  return true;
+}
+
+if (!openMailAction() && !openPhoneCapture()) {
   request("/api/v1/session", { signal: initialSession.signal }).then(({ authenticated }) => {
     if (authenticated && !initialSession.signal.aborted) return showDashboard();
   }).catch((failure) => {

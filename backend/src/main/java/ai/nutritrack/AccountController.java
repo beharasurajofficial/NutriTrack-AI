@@ -1,7 +1,6 @@
 package ai.nutritrack;
 
 import jakarta.validation.Valid;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.constraints.*;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -19,7 +18,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -30,41 +28,18 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/v1")
 class AccountController {
     private final JdbcClient database;
-    private final PasswordEncoder passwords;
     private final String operator;
     private final SecureRandom random = new SecureRandom();
 
-    AccountController(JdbcClient database, PasswordEncoder passwords,
+    AccountController(JdbcClient database,
                       @Value("${PILOT_USERNAME}") String operator) {
         this.database = database;
-        this.passwords = passwords;
         this.operator = operator;
     }
 
     @GetMapping("/account")
     Account account(Principal principal) {
         return new Account(principal.getName().equals(operator));
-    }
-
-    @PostMapping("/account/password")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    void changePassword(Principal principal, @Valid @RequestBody PasswordChange input, HttpServletRequest request) {
-        String owner = principal.getName();
-        if (owner.equals(operator)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-        if (input.newPassword().getBytes(StandardCharsets.UTF_8).length > 72 ||
-            input.currentPassword().getBytes(StandardCharsets.UTF_8).length > 72) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
-        }
-        String existing = database.sql("SELECT password_hash FROM pilot_accounts WHERE email = :owner")
-            .param("owner", owner).query(String.class).optional()
-            .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN));
-        if (!passwords.matches(input.currentPassword(), existing)) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Current password is incorrect");
-        }
-        int changed = database.sql("UPDATE pilot_accounts SET password_hash = :newHash WHERE email = :owner AND password_hash = :oldHash")
-            .param("newHash", passwords.encode(input.newPassword())).param("owner", owner).param("oldHash", existing).update();
-        if (changed != 1) throw new ResponseStatusException(HttpStatus.CONFLICT);
-        request.getSession().invalidate();
     }
 
     @GetMapping("/session")
@@ -116,27 +91,6 @@ class AccountController {
         database.sql("INSERT INTO pilot_invites VALUES (:hash, now() + interval '24 hours')")
             .param("hash", hash(code)).update();
         return new Invite(code);
-    }
-
-    @PostMapping("/auth/register")
-    @ResponseStatus(HttpStatus.CREATED)
-    @Transactional
-    void register(@Valid @RequestBody Registration input) {
-        String email = input.email().strip().toLowerCase(Locale.ROOT);
-        if (email.equalsIgnoreCase(operator)
-                || input.password().getBytes(StandardCharsets.UTF_8).length > 72) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
-        }
-        int claimed = database.sql("DELETE FROM pilot_invites WHERE token_hash = :hash AND expires_at > now()")
-            .param("hash", hash(input.code().strip())).update();
-        if (claimed == 0) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid or expired invitation");
-        }
-        int created = database.sql("INSERT INTO pilot_accounts VALUES (:email, :password) ON CONFLICT DO NOTHING")
-            .param("email", email).param("password", passwords.encode(input.password())).update();
-        if (created == 0) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT);
-        }
     }
 
     @GetMapping("/profile")

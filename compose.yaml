@@ -1,4 +1,8 @@
 services:
+  mailpit:
+    image: axllent/mailpit:v1.27.8
+    ports: ["127.0.0.1:8025:8025"]
+    networks: [edge]
   db:
     image: postgres:17
     environment:
@@ -23,6 +27,12 @@ services:
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
       PILOT_USERNAME: ${PILOT_USERNAME:?Set PILOT_USERNAME}
       PILOT_PASSWORD_HASH: ${PILOT_PASSWORD_HASH:?Set the BCrypt hash}
+      JWT_SECRET: ${JWT_SECRET:-}
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      SMTP_SECURE: "false"
+      AUTH_FROM: pilot@example.test
+      AUTH_ORIGIN: http://localhost:8080
       PILOT_SECURE_COOKIE: "false"
       AI_SERVICE_URL: http://ai-service:8000
       PILOT_AI_DAILY_LIMIT: ${PILOT_AI_DAILY_LIMIT:-30}
