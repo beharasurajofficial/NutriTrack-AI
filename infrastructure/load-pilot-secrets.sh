@@ -19,13 +19,13 @@ import sys
 
 secret = json.load(sys.stdin)
 target = pathlib.Path(sys.argv[1])
-for key in ("JWT_SECRET",):
-    value = secret.get(key)
-    if not isinstance(value, str) or not value or any(c in value for c in "\r\n\x00"):
-        raise SystemExit("Invalid or missing " + key)
-    if key == "JWT_SECRET" and len(base64.b64decode(value, validate=True)) < 32:
-        raise SystemExit("JWT key too short")
-    (target / key.lower()).write_text(value, encoding="utf-8")
+jwt = secret.get("JWT_SECRET")
+if jwt is None:
+    existing = target.parent / "jwt_secret"
+    jwt = existing.read_text() if existing.exists() else base64.b64encode(__import__("secrets").token_bytes(32)).decode()
+if len(base64.b64decode(jwt, validate=True)) < 32:
+    raise SystemExit("JWT key too short")
+(target / "jwt_secret").write_text(jwt, encoding="utf-8")
 password = secret.get("POSTGRES_PASSWORD", "")
 pilot_hash = secret.get("PILOT_PASSWORD_HASH", "")
 if not isinstance(password, str) or not password or any(c in password for c in "\r\n\x00"):

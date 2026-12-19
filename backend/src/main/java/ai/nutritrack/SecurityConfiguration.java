@@ -20,8 +20,10 @@ class SecurityConfiguration {
 
     @Bean
     SecurityFilterChain pilotSecurity(HttpSecurity http, AuthTokens tokens, JdbcClient db) throws Exception {
-        http.sessionManagement(session -> session.sessionCreationPolicy(
-                org.springframework.security.config.http.SessionCreationPolicy.STATELESS))
+        http.securityContext(context -> context.securityContextRepository(
+                new org.springframework.security.web.context.NullSecurityContextRepository()))
+            .sessionManagement(session -> session.disable())
+            .csrf(csrf -> csrf.csrfTokenRepository(new org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository()))
             .requestCache(cache -> cache.disable())
             .logout(logout -> logout.disable())
             .addFilterBefore(new AuthFilter(tokens, db),
