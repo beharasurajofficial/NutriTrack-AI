@@ -66,6 +66,25 @@ def check_analysis():
     request(path, "POST", body, 400, headers)
 
 
+def check_async_analysis():
+    job_id = str(uuid.uuid4())
+    body, headers = multipart(description="Dal and rice")
+    path = "/api/v1/analyses?async=true&id=" + job_id
+    request(path, "POST", body, 202, headers)
+    request(path, "POST", body, 202, headers)
+    status_path = "/api/v1/analyses/" + job_id
+    for _ in range(60):
+        job = request(status_path)
+        if job["state"] not in ("QUEUED", "RUNNING"):
+            break
+        time.sleep(0.5)
+    assert job["state"] == "READY", job
+    assert job["draft"]["name"] == "Dal and rice"
+    request("/api/v1/analyses/" + str(uuid.uuid4()), expected=404)
+    body, headers = multipart(description="different")
+    request(path, "POST", body, 409, headers)
+
+
 def check_fitness():
     for endpoint, fields, invalid in [
         ("/api/v1/workouts", {"activity": "Strength training", "minutes": 40, "sets": 3, "reps": 10, "loadKg": 20}, {"minutes": 0}),
@@ -268,6 +287,7 @@ def main():
     request(MEALS + "/" + meal["id"], "DELETE", expected=204, headers=csrf())
     assert request(listing) == []
     check_analysis()
+    check_async_analysis()
     check_fitness()
     check_nutrition()
     check_accounts(login)

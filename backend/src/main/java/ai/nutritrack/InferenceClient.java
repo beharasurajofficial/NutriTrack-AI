@@ -38,19 +38,21 @@ class InferenceClient {
     }
 
     AnalysisController.Draft analyze(String description, MultipartFile photo) {
+        try {
+            return analyzeBytes(description, photo == null ? null : photo.getBytes());
+        } catch (IOException exception) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Photo could not be read");
+        }
+    }
+
+    AnalysisController.Draft analyzeBytes(String description, byte[] photo) {
         var multipart = new LinkedMultiValueMap<String, Object>();
         multipart.add("description", description);
-        if (photo != null) {
-            try {
-                multipart.add("photo", new ByteArrayResource(photo.getBytes()) {
-                    @Override
-                    public String getFilename() {
-                        return "meal-photo";
-                    }
-                });
-            } catch (IOException exception) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Photo could not be read");
-            }
+        if (photo != null && photo.length > 0) {
+            multipart.add("photo", new ByteArrayResource(photo) {
+                @Override
+                public String getFilename() { return "meal-photo"; }
+            });
         }
         String requestId = UUID.randomUUID().toString();
         var draft = exchange(requestId, () -> client.post().uri("/v1/vision/analyze")

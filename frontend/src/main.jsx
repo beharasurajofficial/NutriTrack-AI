@@ -240,7 +240,15 @@ function Dashboard({ onSignInRequired }) {
             if (photo?.size > 8 * 1024 * 1024) throw new Error("Choose a photo smaller than 8 MB.");
             if (description) input.append("description", description);
             if (photo?.size) input.append("photo", photo);
-            useDraft(await write(api + "/analyses", { body: input }));
+            const id = crypto.randomUUID();
+            input.append("id", id);
+            let job = await write(api + "/analyses?async=true", { body: input });
+            for (let attempt = 0; attempt < 90 && ["QUEUED", "RUNNING"].includes(job.state); attempt++) {
+              await new Promise(resolve => setTimeout(resolve, 1000));
+              job = await request(api + "/analyses/" + id);
+            }
+            if (job.state !== "READY") throw new Error("Meal analysis could not finish. Try again or log manually.");
+            useDraft(job.draft);
           })}>
             <VoiceDescription value={description} onChange={setDescription} disabled={busy} />
             <label>Photo input<select value={captureType} onChange={(event) => setCaptureType(event.target.value)}>

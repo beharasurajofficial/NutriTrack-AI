@@ -1,0 +1,99 @@
+package ai.nutritrack;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.security.Principal;
+import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
+
+@RestController
+@RequestMapping("/api/v1/analyses")
+class AnalysisJobs {
+    private final JdbcClient db;
+    private final AnalysisController analysis;
+    private final InferenceClient inference;
+    private final ObjectMapper json;
+
+    AnalysisJobs(JdbcClient db, AnalysisController analysis, InferenceClient inference, ObjectMapper json) {
+        this.db = db;
+        this.analysis = analysis;
+        this.inference = inference;
+        this.json = json;
+    }
+
+    @PostMapping(params="async=true", consumes="multipart/form-data")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    @Transactional
+    Job submit(Principal principal, @RequestParam UUID id, @RequestParam(defaultValue="") String description,
+               @RequestParam(required=false) MultipartFile photo) throws java.io.IOException {
+        String text = description.strip();
+        byte[] bytes = photo == null ? new byte[0] : photo.getBytes();
+        if (text.length() > 500 || (text.isEmpty() && bytes.length == 0))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        String owner = principal.getName();
+        String digest = AccountController.hash(text + "\n" + java.util.Base64.getEncoder().encodeToString(bytes));
+        int added = db.sql("""
+            INSERT INTO analysis_jobs(owner,id,description,photo,digest)
+            VALUES (:owner,:id,:text,:photo,:digest) ON CONFLICT DO NOTHING
+            """).param("owner",owner).param("id",id).param("text",text).param("photo",bytes).param("digest",digest).update();
+        if (added == 1) analysis.reserveAttempt(owner);
+        else if (!db.sql("SELECT digest FROM analysis_jobs WHERE owner=:owner AND id=:id")
+                .param("owner",owner).param("id",id).query(String.class).single().equals(digest))
+            throw new ResponseStatusException(HttpStatus.CONFLICT);
+        return status(principal,id);
+    }
+
+    @GetMapping("/{id}")
+    Job status(Principal principal, @PathVariable UUID id) {
+        return db.sql("SELECT state,draft,error FROM analysis_jobs WHERE owner=:owner AND id=:id AND expires_at>now()")
+            .param("owner",principal.getName()).param("id",id).query((row,index) -> {
+                String value = row.getString("draft");
+                try {
+                    return new Job(id,row.getString("state"),value == null ? null : json.readTree(value),row.getString("error"));
+                } catch (java.io.IOException invalid) {
+                    throw new IllegalStateException("Invalid stored draft");
+                }
+            }).optional().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+    }
+
+    @Scheduled(fixedDelay=750)
+    public void process() {
+        db.sql("DELETE FROM analysis_jobs WHERE expires_at<=now()").update();
+        // Ambiguous in-flight requests may already have incurred a model charge.
+        db.sql("""
+            UPDATE analysis_jobs SET state='FAILED',error='INTERRUPTED',description=NULL,photo=NULL
+            WHERE state='RUNNING' AND started_at < now()-interval '2 minutes'
+            """).update();
+        var next = db.sql("""
+            UPDATE analysis_jobs SET state='RUNNING',started_at=now()
+            WHERE (owner,id) IN (SELECT owner,id FROM analysis_jobs WHERE state='QUEUED' AND expires_at>now()
+                ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED)
+            RETURNING owner,id,description,photo
+            """).query(Work.class).optional();
+        if (next.isEmpty()) return;
+        Work work = next.get();
+        try {
+            var draft = inference.analyzeBytes(work.description(),work.photo());
+            db.sql("""
+                UPDATE analysis_jobs SET state='READY',draft=cast(:draft AS jsonb),description=NULL,photo=NULL
+                WHERE owner=:owner AND id=:id AND state='RUNNING'
+                """).param("draft",json.writeValueAsString(draft)).param("owner",work.owner()).param("id",work.id()).update();
+        } catch (Exception failure) {
+            String code = failure instanceof ResponseStatusException e && e.getStatusCode().value()==400
+                ? "INVALID_PHOTO" : "UNAVAILABLE";
+            db.sql("""
+                UPDATE analysis_jobs SET state='FAILED',error=:code,description=NULL,photo=NULL
+                WHERE owner=:owner AND id=:id AND state='RUNNING'
+                """).param("owner",work.owner()).param("id",work.id()).param("code",code).update();
+        }
+    }
+
+    record Work(String owner, UUID id, String description, byte[] photo) {}
+    record Job(UUID id, String state, JsonNode draft, String error) {}
+}

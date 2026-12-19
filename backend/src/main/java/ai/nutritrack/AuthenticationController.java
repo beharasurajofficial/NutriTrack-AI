@@ -229,7 +229,7 @@ class AuthenticationController {
         check(principal, input.currentPassword());
         String owner = principal.getName();
         event(owner, "deleted");
-        for (String table : List.of("auth_sessions", "capture_sessions", "analysis_usage", "activity_logs",
+        for (String table : List.of("analysis_jobs", "auth_sessions", "capture_sessions", "analysis_usage", "activity_logs",
                 "nutrition_goals", "meals", "weight_logs", "workouts", "pilot_profiles")) {
             db.sql("DELETE FROM " + table + " WHERE owner=:owner").param("owner", owner).update();
         }

@@ -30,7 +30,7 @@ class AnalysisController {
         this.dailyLimit = Math.max(0, dailyLimit);
     }
 
-    @PostMapping(consumes = "multipart/form-data")
+    @PostMapping(params = "!async", consumes = "multipart/form-data")
     Draft analyze(Principal principal, @RequestParam(defaultValue = "") String description,
                   @RequestParam(required = false) MultipartFile photo) {
         String text = description.strip();
@@ -57,7 +57,7 @@ class AnalysisController {
         }
     }
 
-    private void reserveAttempt(String owner) {
+    void reserveAttempt(String owner) {
         if (dailyLimit == 0 || database.sql("""
             INSERT INTO analysis_usage (owner, utc_day, attempts) VALUES (:owner, :day, 1)
             ON CONFLICT (owner, utc_day) DO UPDATE SET attempts = analysis_usage.attempts + 1
