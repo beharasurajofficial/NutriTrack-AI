@@ -27,7 +27,7 @@ export function ActivityLog({ records, disabled, onSave, onRemove }) {
       </select></label>
       {kind === "STEPS" ? <label>Daily step count<input name="steps" type="number" min="0" max="100000" required /></label> : <>
         <label>Start time<input name="start" type="time" required /></label>
-        <label>Duration (minutes)<input name="duration" type="number" min="1" max="1440" required /></label>
+        <label>Interval length (minutes)<input name="duration" type="number" min="1" max="1440" required /></label>
         {kind !== "SLEEP" && <label>Activity intensity (MET)<input name="met" type="number" min="1" max="25" step="0.01" required /></label>}
         <p>Split intervals that cross midnight between the two dates.</p>
       </>}
