@@ -71,35 +71,36 @@ profile. Keep the operator username stable so its existing logs stay accessible.
 
 ## Verification and AWS
 
-CI runs pytest for the Python service, exercises the containerized API against
-PostgreSQL and FastAPI, and runs Chromium through draft confirmation, cross-device
-capture, fitness logging, and offline behavior. It also stops the AI service
-and checks that manual logging remains available. Development Compose
-uses a loopback port with HTTP cookies. Its AI provider is the demo adapter,
-which supplies a draft name and leaves calories blank.
+CI runs Python pytest, Java unit tests, PostgreSQL integration tests, Chromium
+capture and account tests, and an AI-offline manual logging test. The pilot
+runs Java and Python containers on EC2 in us-east-1, with ECR, Bedrock, SES,
+CloudWatch and encrypted S3 storage in ap-south-1.
 
-The existing EC2 pilot host is in `us-east-1`. The stack uses Mumbai
-(`ap-south-1`) for ECR and the Bedrock entry point. The
-[deployment checklist](infrastructure/MUMBAI.md) covers promotion of the Java
-and Python image digests. Python uses the AWS credential chain when
-`BEDROCK_MODEL_ID` is supplied. Image bytes are transient. QR capture stores
-only the bounded draft and short-lived status.
+New participants verify their email using SES. The development environment uses
+Mailpit. Access uses secure 10-minute JWT cookies and 14-day rotating refresh
+tokens. Password recovery and changes revoke account sessions. Account export
+and deletion are available in the dashboard. Registration stays invitation-only.
 
-The optional media bucket is defined as a Java AWS CDK stack in
-`infrastructure/cdk/`. CI synthesizes its CloudFormation template with no
-AWS credentials. The existing pilot keeps transient photo processing and
-its separately provisioned backup bucket.
+Meal analysis jobs persist their state across restarts, use a bounded scheduled
+worker, and expire after 24 hours. Python normalizes uploaded images and
+performs Bedrock inference. Java owns data and authorization. Private media uses
+random S3 object keys, AES-256, a 30-day bucket lifecycle and two-minute signed
+links. Raw job inputs are cleared after processing. QR capture uses SSE with
+polling fallback, and direct camera supports a live preview and retake.
+
+Use **Publish pilot image** on a successful main commit, then **Deploy pilot**
+on that same commit. The deployment workflow resolves immutable ECR digests,
+takes an encrypted database backup, updates both service images, validates
+the HTTPS session endpoint and image revisions, and restores the previous
+image configuration if startup verification fails.
 
 ## Public release gates
 
-The pilot uses invitations and short-lived server sessions. Before public
-registration, add email verification and password recovery, credential abuse
-controls, self-service account deletion, and a published privacy and retention
-policy. Test migration and restore from a pilot backup, and verify that
-monitoring and incident contacts are active. Confirm signup, dictation, photo
-capture, and the Bedrock assistant on the deployed host using physical devices.
+SES production access and a verified sending identity are required for general
+email delivery. Verify backup restore, backup retention, incident contacts,
+security scans, physical iPhone Safari testing and a consented weighed-meal
+evaluation. The pilot remains private and invitation-based.
 
-Additional architecture work includes the USDA and curated Indian nutrition
-catalogs, richer activity and exercise logs, the component-based expenditure
-method, and CDK management of the existing host infrastructure. QR capture
-currently uses polling.
+The architecture still calls for a richer nutrition catalog, meal items,
+effective-dated goals, TypeScript conversion, full Java CDK host management,
+and release documentation. See infrastructure/MUMBAI.md for deployment details.

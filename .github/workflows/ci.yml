@@ -43,6 +43,7 @@ jobs:
         run: |
           bash -n infrastructure/load-pilot-secrets.sh
           bash -n infrastructure/check-pilot-backup.sh
+          bash -n infrastructure/deploy-pilot.sh
           PILOT_IMAGE=example.invalid/nutritrack@sha256:0000000000000000000000000000000000000000000000000000000000000000 \
             PILOT_AI_IMAGE=example.invalid/nutritrack@sha256:1111111111111111111111111111111111111111111111111111111111111111 \
             docker compose -f infrastructure/compose.pilot.yaml config --quiet

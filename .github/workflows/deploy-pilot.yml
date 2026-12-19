@@ -1,0 +1,60 @@
+name: Deploy pilot
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: pilot-deploy
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: pilot
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    env:
+      AWS_REGION: ap-south-1
+      AWS_ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify release checks and image publish
+        run: |
+          set -euo pipefail
+          for workflow in ci.yml publish-pilot.yml; do
+            gh api "/repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?head_sha=$GITHUB_SHA" \
+              --jq '.workflow_runs[0].conclusion' | grep -qx success
+          done
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-region: ap-south-1
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          role-duration-seconds: 900
+      - name: Resolve exact digests and run rollout through SSM
+        run: |
+          set -euo pipefail
+          app="$(aws ecr describe-images --repository-name nutritrack-pilot --image-ids imageTag="$GITHUB_SHA" --query 'imageDetails[0].imageDigest' --output text)"
+          ai="$(aws ecr describe-images --repository-name nutritrack-pilot --image-ids imageTag="ai-$GITHUB_SHA" --query 'imageDetails[0].imageDigest' --output text)"
+          [[ "$app" =~ ^sha256:[0-9a-f]{64}$ && "$ai" =~ ^sha256:[0-9a-f]{64}$ ]]
+          script="$(base64 -w0 infrastructure/deploy-pilot.sh)"
+          compose="$(base64 -w0 infrastructure/compose.pilot.yaml)"
+          command="printf '%s' '$script' | base64 -d | bash -s -- '$GITHUB_SHA' '$app' '$ai' '$compose'"
+          parameters="$(jq -n --arg command "$command" '{commands:[$command],executionTimeout:["600"]}')"
+          id="$(aws ssm send-command --region us-east-1 --instance-ids i-0cfe4f9851158e176 --document-name AWS-RunShellScript --comment "Deploy tested commit ${GITHUB_SHA:0:7}" --parameters "$parameters" --query Command.CommandId --output text)"
+          for attempt in $(seq 1 75); do
+            state="$(aws ssm get-command-invocation --region us-east-1 --command-id "$id" --instance-id i-0cfe4f9851158e176 --query Status --output text 2>/dev/null || true)"
+            case "$state" in
+              Success) echo "Verified $GITHUB_SHA"; exit 0 ;;
+              Failed|Cancelled|TimedOut|Cancelling) echo "Deploy failed ($state). See SSM command $id." >&2; exit 1 ;;
+            esac
+            sleep 8
+          done
+          echo "Deployment verification timed out. See SSM command $id." >&2
+          exit 1

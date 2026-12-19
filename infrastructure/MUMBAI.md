@@ -146,3 +146,18 @@ References:
 - [Amazon Nova Lite model card](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-nova-lite.html)
 - [Checking cross-Region inference destinations](https://docs.aws.amazon.com/bedrock/latest/userguide/inference-profiles-support.html)
 - [AWS Systems Manager instance permissions](https://docs.aws.amazon.com/systems-manager/latest/userguide/setup-instance-permissions.html)
+
+## Automated pilot release
+
+After CI passes on main, dispatch the Publish pilot image workflow and wait
+for both immutable image digests. Dispatch Deploy pilot on the same revision.
+The workflow requires the pilot OIDC role to describe the ECR images, invoke
+AWS-RunShellScript on the existing EC2 instance and retrieve command status.
+The host retains its existing credentials, media bucket setting, database
+volume, and JWT signing key. Keep the preceding compose file and environment
+for rollback. Database migrations must remain backward-compatible.
+
+The pilot sender uses Amazon SES in ap-south-1. Sandbox restrictions require
+verified recipients. In production use the verified sender identity and
+request production access before accepting general signups. The host
+uses restricted IAM permissions for SES and private S3 media.
