@@ -166,3 +166,12 @@ def test_does_not_retry_provider_connection_failure(monkeypatch):
     with pytest.raises(inference.InferenceUnavailable):
         inference.draft_meal("meal", None, "")
     assert calls == [1]
+
+def test_normalized_media_endpoint(client):
+    response = client.post("/v1/vision/normalize", files={"photo": ("meal.jpg", photo_bytes())})
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "image/jpeg"
+    with Image.open(BytesIO(response.content)) as image:
+        assert image.size == (64, 32)
+        assert not image.getexif()
+    assert client.post("/v1/vision/normalize", files={"photo": ("bad.jpg", b"invalid")}).status_code == 400

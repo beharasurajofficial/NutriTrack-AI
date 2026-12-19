@@ -19,12 +19,14 @@ class AnalysisJobs {
     private final AnalysisController analysis;
     private final InferenceClient inference;
     private final ObjectMapper json;
+    private final JobMedia media;
 
-    AnalysisJobs(JdbcClient db, AnalysisController analysis, InferenceClient inference, ObjectMapper json) {
+    AnalysisJobs(JdbcClient db, AnalysisController analysis, InferenceClient inference, ObjectMapper json, JobMedia media) {
         this.db = db;
         this.analysis = analysis;
         this.inference = inference;
         this.json = json;
+        this.media = media;
     }
 
     @PostMapping(params="async=true", consumes="multipart/form-data")
@@ -51,19 +53,32 @@ class AnalysisJobs {
 
     @GetMapping("/{id}")
     Job status(Principal principal, @PathVariable UUID id) {
-        return db.sql("SELECT state,draft,error FROM analysis_jobs WHERE owner=:owner AND id=:id AND expires_at>now()")
+        return db.sql("SELECT state,draft,error,media_key FROM analysis_jobs WHERE owner=:owner AND id=:id AND expires_at>now()")
             .param("owner",principal.getName()).param("id",id).query((row,index) -> {
                 String value = row.getString("draft");
                 try {
-                    return new Job(id,row.getString("state"),value == null ? null : json.readTree(value),row.getString("error"));
+                    return new Job(id,row.getString("state"),value == null ? null : json.readTree(value),row.getString("error"), row.getString("media_key") != null && media.enabled());
                 } catch (java.io.IOException invalid) {
                     throw new IllegalStateException("Invalid stored draft");
                 }
             }).optional().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 
+    @GetMapping("/{id}/photo")
+    java.util.Map<String,String> photo(Principal principal, @PathVariable UUID id) {
+        if (!media.enabled()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        String key = db.sql("SELECT media_key FROM analysis_jobs WHERE owner=:owner AND id=:id AND expires_at>now() AND media_key IS NOT NULL")
+            .param("owner",principal.getName()).param("id",id).query(String.class).optional()
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        return java.util.Map.of("url", media.link(key));
+    }
+
     @Scheduled(fixedDelay=750)
     public void process() {
+        if (media.enabled()) {
+            for (String key : db.sql("SELECT media_key FROM analysis_jobs WHERE expires_at<=now() AND media_key IS NOT NULL")
+                    .query(String.class).list()) media.delete(key);
+        }
         db.sql("DELETE FROM analysis_jobs WHERE expires_at<=now()").update();
         // Ambiguous in-flight requests may already have incurred a model charge.
         db.sql("""
@@ -79,7 +94,18 @@ class AnalysisJobs {
         if (next.isEmpty()) return;
         Work work = next.get();
         try {
-            var draft = inference.analyzeBytes(work.description(),work.photo());
+            byte[] photo = work.photo();
+            if (media.enabled() && photo != null && photo.length > 0) {
+                photo = inference.normalize(photo);
+                String key = media.store(photo);
+                int changed = db.sql("UPDATE analysis_jobs SET media_key=:key,photo=NULL WHERE owner=:owner AND id=:id AND state='RUNNING'")
+                    .param("key",key).param("owner",work.owner()).param("id",work.id()).update();
+                if (changed != 1) {
+                    media.delete(key);
+                    return;
+                }
+            }
+            var draft = inference.analyzeBytes(work.description(),photo);
             db.sql("""
                 UPDATE analysis_jobs SET state='READY',draft=cast(:draft AS jsonb),description=NULL,photo=NULL
                 WHERE owner=:owner AND id=:id AND state='RUNNING'
@@ -95,5 +121,5 @@ class AnalysisJobs {
     }
 
     record Work(String owner, UUID id, String description, byte[] photo) {}
-    record Job(UUID id, String state, JsonNode draft, String error) {}
+    record Job(UUID id, String state, JsonNode draft, String error, boolean photoAvailable) {}
 }

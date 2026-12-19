@@ -21,6 +21,8 @@ function Dashboard({ onSignInRequired }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState(null);
+  const [photoJob, setPhotoJob] = useState(null);
+  const [photoUrl, setPhotoUrl] = useState(null);
   const [name, setName] = useState("");
   const [kcal, setKcal] = useState("");
   const [macros, setMacros] = useState({});
@@ -113,6 +115,8 @@ function Dashboard({ onSignInRequired }) {
 
   const displayed = logs?.date === date ? logs : null;
   function useDraft(result) {
+    setPhotoJob(null);
+    setPhotoUrl(null);
     setEditingMeal(null);
     setDraft(result);
     setName(result.name);
@@ -249,6 +253,7 @@ function Dashboard({ onSignInRequired }) {
             }
             if (job.state !== "READY") throw new Error("Meal analysis could not finish. Try again or log manually.");
             useDraft(job.draft);
+            if (job.photoAvailable) setPhotoJob(id);
           })}>
             <VoiceDescription value={description} onChange={setDescription} disabled={busy} />
             <label>Photo input<select value={captureType} onChange={(event) => setCaptureType(event.target.value)}>
@@ -267,6 +272,13 @@ function Dashboard({ onSignInRequired }) {
             catalog: "Catalog nutrition draft.",
             bedrock: "AI estimate. Check the food and portion before saving.",
           }[draft.source]} {draft.notes}</p>}
+          {photoJob && <div className="entry">
+            <button type="button" className="secondary" disabled={busy} onClick={() => run(async () => {
+              const result = await request(api + "/analyses/" + photoJob + "/photo");
+              setPhotoUrl(result.url);
+            })}>Get private photo link</button>
+            {photoUrl && <a href={photoUrl} target="_blank" rel="noreferrer">Open meal photo (expires in two minutes)</a>}
+          </div>}
           {draft?.source === "bedrock" && <div className="entry">
             {(draft.gramsMin != null || draft.gramsMax != null) && <p>Estimated portion: {
               draft.gramsMin != null && draft.gramsMax != null ? draft.gramsMin + "–" + draft.gramsMax :

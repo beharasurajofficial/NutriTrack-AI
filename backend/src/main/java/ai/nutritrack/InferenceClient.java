@@ -45,6 +45,16 @@ class InferenceClient {
         }
     }
 
+    byte[] normalize(byte[] photo) {
+        var multipart = new LinkedMultiValueMap<String, Object>();
+        multipart.add("photo", new ByteArrayResource(photo) {
+            @Override
+            public String getFilename() { return "meal-photo"; }
+        });
+        return exchange(UUID.randomUUID().toString(), () -> client.post().uri("/v1/vision/normalize")
+            .contentType(MediaType.MULTIPART_FORM_DATA).body(multipart).retrieve().body(byte[].class));
+    }
+
     AnalysisController.Draft analyzeBytes(String description, byte[] photo) {
         var multipart = new LinkedMultiValueMap<String, Object>();
         multipart.add("description", description);

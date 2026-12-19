@@ -28,6 +28,7 @@ services:
       PILOT_USERNAME: ${PILOT_USERNAME:-pilot}
       PILOT_SECURE_COOKIE: "true"
       AUTH_ORIGIN: ${AUTH_ORIGIN:-https://nutritrack.100-61-193-138.sslip.io}
+      PILOT_MEDIA_BUCKET: ${PILOT_MEDIA_BUCKET:-}
       AUTH_FROM: ${AUTH_FROM:-beharasurajofficial@gmail.com}
       AI_SERVICE_URL: ${AI_SERVICE_URL:-http://ai-service:8000}
       PILOT_AI_DAILY_LIMIT: ${PILOT_AI_DAILY_LIMIT:-10}

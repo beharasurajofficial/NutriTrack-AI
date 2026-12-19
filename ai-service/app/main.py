@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat
 from starlette.concurrency import run_in_threadpool
+from fastapi.responses import Response
 
 from .images import MAX_PHOTO_BYTES, InvalidPhoto, prepare_photo
 from .inference import InferenceUnavailable, draft_meal, explain
@@ -64,6 +65,18 @@ class AssistantReply(BaseModel):
 @app.get("/health")
 def health() -> dict:
     return {"status": "ok"}
+
+
+@app.post("/v1/vision/normalize")
+async def normalize(photo: Annotated[UploadFile, File()]) -> Response:
+    raw = await photo.read(MAX_PHOTO_BYTES + 1)
+    if len(raw) > MAX_PHOTO_BYTES:
+        raise HTTPException(413, "Photo is larger than 8 MB")
+    try:
+        clean, _ = await run_in_threadpool(prepare_photo, raw)
+    except InvalidPhoto as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return Response(content=clean, media_type="image/jpeg")
 
 
 @app.post("/v1/vision/analyze", response_model=MealDraft, response_model_exclude_unset=True)

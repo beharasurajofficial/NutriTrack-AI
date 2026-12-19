@@ -34,13 +34,14 @@ class AuthenticationController {
     private final String origin;
     private final String from;
     private final SesV2Client ses;
+    private final JobMedia media;
 
     @jakarta.annotation.PreDestroy
     void close() {
         if (ses != null) ses.close();
     }
 
-    AuthenticationController(JdbcClient db, AuthTokens tokens, PasswordEncoder passwords, JavaMailSender mail,
+    AuthenticationController(JdbcClient db, AuthTokens tokens, PasswordEncoder passwords, JavaMailSender mail, JobMedia media,
             @Value("${PILOT_USERNAME}") String operator, @Value("${PILOT_PASSWORD_HASH}") String operatorHash,
             @Value("${AUTH_ORIGIN}") String origin, @Value("${AUTH_FROM}") String from,
             @Value("${PILOT_SECURE_COOKIE:true}") boolean secure, @Value("${SMTP_SECURE:true}") boolean tls) {
@@ -48,6 +49,7 @@ class AuthenticationController {
         this.tokens = tokens;
         this.passwords = passwords;
         this.mail = mail;
+        this.media = media;
         this.operator = operator;
         this.operatorHash = operatorHash;
         if (secure && (from.isBlank() || !origin.startsWith("https://") || !tls)) throw new IllegalStateException("HTTPS and SMTP TLS required");
@@ -229,6 +231,10 @@ class AuthenticationController {
         check(principal, input.currentPassword());
         String owner = principal.getName();
         event(owner, "deleted");
+        if (media.enabled()) {
+            for (String key : db.sql("SELECT media_key FROM analysis_jobs WHERE owner=:owner AND media_key IS NOT NULL")
+                    .param("owner",owner).query(String.class).list()) media.delete(key);
+        }
         for (String table : List.of("analysis_jobs", "auth_sessions", "capture_sessions", "analysis_usage", "activity_logs",
                 "nutrition_goals", "meals", "weight_logs", "workouts", "pilot_profiles")) {
             db.sql("DELETE FROM " + table + " WHERE owner=:owner").param("owner", owner).update();
