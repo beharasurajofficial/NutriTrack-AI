@@ -1,9 +1,11 @@
 package ai.nutritrack;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.math.BigDecimal;
 import java.security.Principal;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.concurrent.Semaphore;
 import java.util.function.Supplier;
 import org.springframework.beans.factory.annotation.Value;
@@ -66,5 +68,16 @@ class AnalysisController {
         }
     }
 
-    record Draft(String name, BigDecimal kcal, String notes, String source) {}
+    record Draft(String name, BigDecimal kcal, String notes, String source,
+                 @JsonInclude(JsonInclude.Include.NON_NULL) BigDecimal proteinG,
+                 @JsonInclude(JsonInclude.Include.NON_NULL) BigDecimal carbsG,
+                 @JsonInclude(JsonInclude.Include.NON_NULL) BigDecimal fatG,
+                 @JsonInclude(JsonInclude.Include.NON_NULL) BigDecimal gramsMin,
+                 @JsonInclude(JsonInclude.Include.NON_NULL) BigDecimal gramsMax,
+                 @JsonInclude(JsonInclude.Include.NON_NULL) List<String> ingredients,
+                 @JsonInclude(JsonInclude.Include.NON_NULL) String cookingMethod) {
+        Draft(String name, BigDecimal kcal, String notes, String source) {
+            this(name, kcal, notes, source, null, null, null, null, null, null, null);
+        }
+    }
 }

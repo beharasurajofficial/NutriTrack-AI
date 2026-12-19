@@ -5,6 +5,7 @@ import java.math.BigDecimal;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,7 +33,7 @@ class InferenceClient {
         var transport = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
             .connectTimeout(Duration.ofSeconds(2)).build();
         var factory = new JdkClientHttpRequestFactory(transport);
-        factory.setReadTimeout(Duration.ofSeconds(28));
+        factory.setReadTimeout(Duration.ofSeconds(45));
         client = builder.baseUrl(baseUrl).requestFactory(factory).build();
     }
 
@@ -51,7 +52,9 @@ class InferenceClient {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Photo could not be read");
             }
         }
-        var draft = exchange(() -> client.post().uri("/v1/vision/analyze")
+        String requestId = UUID.randomUUID().toString();
+        var draft = exchange(requestId, () -> client.post().uri("/v1/vision/analyze")
+            .header("X-Request-ID", requestId)
             .contentType(MediaType.MULTIPART_FORM_DATA).body(multipart)
             .retrieve().body(AnalysisController.Draft.class));
         if (draft == null || draft.name() == null || draft.name().isBlank() || draft.name().length() > 120
@@ -60,14 +63,28 @@ class InferenceClient {
             throw unavailable();
         }
         BigDecimal kcal = draft.kcal();
-        if (kcal != null && (kcal.signum() < 0 || kcal.scale() > 2 || kcal.compareTo(MAX_KCAL) > 0)) {
+        if (!validQuantity(kcal) || !validQuantity(draft.proteinG()) || !validQuantity(draft.carbsG())
+                || !validQuantity(draft.fatG()) || !validQuantity(draft.gramsMin()) || !validQuantity(draft.gramsMax())
+                || (draft.gramsMin() != null && draft.gramsMax() != null
+                    && draft.gramsMin().compareTo(draft.gramsMax()) > 0)
+                || (draft.ingredients() != null && (draft.ingredients().size() > 12
+                    || draft.ingredients().stream().anyMatch(item -> item == null || item.length() > 80)))
+                || (draft.cookingMethod() != null && draft.cookingMethod().length() > 120)) {
+            logger.warn("AI service returned invalid draft: request_id={}", requestId);
             throw unavailable();
         }
         return draft;
     }
 
+    private static boolean validQuantity(BigDecimal value) {
+        return value == null || (value.signum() >= 0 && value.stripTrailingZeros().scale() <= 2
+            && value.compareTo(MAX_KCAL) <= 0);
+    }
+
     String explain(AssistantController.Topic topic, NutritionController.Dashboard summary) {
-        var reply = exchange(() -> client.post().uri("/v1/assistant").contentType(MediaType.APPLICATION_JSON)
+        String requestId = UUID.randomUUID().toString();
+        var reply = exchange(requestId, () -> client.post().uri("/v1/assistant").header("X-Request-ID", requestId)
+            .contentType(MediaType.APPLICATION_JSON)
             .body(new AssistantRequest(topic, summary)).retrieve().body(AssistantController.Answer.class));
         if (reply == null || reply.answer() == null || reply.answer().isBlank() || reply.answer().length() > 2400) {
             throw unavailable();
@@ -75,12 +92,12 @@ class InferenceClient {
         return reply.answer();
     }
 
-    private static <T> T exchange(Supplier<T> request) {
+    private static <T> T exchange(String requestId, Supplier<T> request) {
         try {
             return request.get();
         } catch (RestClientResponseException exception) {
             if (exception.getStatusCode().is5xxServerError()) {
-                logger.warn("Private AI service returned HTTP {}", exception.getStatusCode().value());
+                logger.warn("Private AI service returned HTTP {} request_id={}", exception.getStatusCode().value(), requestId);
             }
             throw switch (exception.getStatusCode().value()) {
                 case 400, 422 -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid meal input");
@@ -89,7 +106,7 @@ class InferenceClient {
                 default -> unavailable();
             };
         } catch (RestClientException exception) {
-            logger.warn("Private AI request failed: {}", exception.getMostSpecificCause().getClass().getSimpleName());
+            logger.warn("Private AI request failed: {} request_id={}", exception.getMostSpecificCause().getClass().getSimpleName(), requestId);
             throw unavailable();
         }
     }

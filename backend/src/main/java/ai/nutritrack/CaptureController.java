@@ -1,5 +1,7 @@
 package ai.nutritrack;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
 import java.security.Principal;
 import java.security.SecureRandom;
@@ -19,11 +21,13 @@ class CaptureController {
     private static final String TOKEN_PATTERN = "[A-Za-z0-9_-]{43}";
     private final JdbcClient database;
     private final AnalysisController analysis;
+    private final ObjectMapper json;
     private final SecureRandom random = new SecureRandom();
 
-    CaptureController(JdbcClient database, AnalysisController analysis) {
+    CaptureController(JdbcClient database, AnalysisController analysis, ObjectMapper json) {
         this.database = database;
         this.analysis = analysis;
+        this.json = json;
     }
 
     @PostMapping("/capture-sessions")
@@ -54,11 +58,19 @@ class CaptureController {
     CaptureStatus status(Principal principal, @PathVariable UUID id) {
         return database.sql("""
             SELECT CASE WHEN expires_at <= now() THEN 'EXPIRED' ELSE state END AS state,
-                draft_name, draft_kcal, draft_notes, draft_source
+                draft_name, draft_kcal, draft_notes, draft_source, draft_details
             FROM capture_sessions WHERE id = :id AND owner = :owner
             """).param("id", id).param("owner", principal.getName()).query((row, index) -> {
                 String state = row.getString("state");
                 if (!state.equals("READY")) return new CaptureStatus(state, null);
+                String details = row.getString("draft_details");
+                if (details != null) {
+                    try {
+                        return new CaptureStatus(state, json.readValue(details, AnalysisController.Draft.class));
+                    } catch (JsonProcessingException exception) {
+                        throw new java.sql.SQLException("Invalid stored draft", exception);
+                    }
+                }
                 BigDecimal kcal = row.getBigDecimal("draft_kcal");
                 return new CaptureStatus(state, new AnalysisController.Draft(row.getString("draft_name"),
                     kcal, row.getString("draft_notes"), row.getString("draft_source")));
@@ -70,7 +82,7 @@ class CaptureController {
     void cancel(Principal principal, @PathVariable UUID id) {
         int changed = database.sql("""
             UPDATE capture_sessions SET state = 'CANCELLED', token_hash = NULL, grant_hash = NULL,
-                draft_name = NULL, draft_kcal = NULL, draft_notes = NULL, draft_source = NULL
+                draft_name = NULL, draft_kcal = NULL, draft_notes = NULL, draft_source = NULL, draft_details = NULL
             WHERE id = :id AND owner = :owner
             """).param("id", id).param("owner", principal.getName()).update();
         if (changed == 0) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
@@ -102,13 +114,20 @@ class CaptureController {
             .orElseThrow(CaptureController::expired);
         try {
             var draft = analysis.analyze(claimed::owner, "", photo);
+            String details;
+            try {
+                details = json.writeValueAsString(draft);
+            } catch (JsonProcessingException exception) {
+                throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Draft could not be stored");
+            }
             int changed = database.sql("""
                 UPDATE capture_sessions SET state = 'READY', expires_at = now() + interval '10 minutes',
-                    draft_name = :name, draft_kcal = :kcal, draft_notes = :notes, draft_source = :source
+                    draft_name = :name, draft_kcal = :kcal, draft_notes = :notes, draft_source = :source,
+                    draft_details = CAST(:details AS jsonb)
                 WHERE id = :id AND state = 'ANALYZING' AND expires_at > now()
                 """).param("id", claimed.id()).param("name", draft.name())
                 .param("kcal", draft.kcal(), java.sql.Types.NUMERIC).param("notes", draft.notes())
-                .param("source", draft.source()).update();
+                .param("source", draft.source()).param("details", details).update();
             if (changed == 0) throw expired();
         } catch (RuntimeException exception) {
             database.sql("UPDATE capture_sessions SET state = 'FAILED' WHERE id = :id AND state = 'ANALYZING'")

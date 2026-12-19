@@ -225,6 +225,14 @@ function Dashboard({ onSignInRequired }) {
             barcode: "Packaged food draft.",
             bedrock: "AI estimate. Check the food and portion before saving.",
           }[draft.source]} {draft.notes}</p>}
+          {draft?.source === "bedrock" && <div className="entry">
+            {(draft.gramsMin != null || draft.gramsMax != null) && <p>Estimated portion: {
+              draft.gramsMin != null && draft.gramsMax != null ? draft.gramsMin + "–" + draft.gramsMax :
+              draft.gramsMin != null ? "at least " + draft.gramsMin : "up to " + draft.gramsMax
+            } g</p>}
+            {draft.ingredients?.length > 0 && <p>Possible ingredients: {draft.ingredients.join(", ")}</p>}
+            {draft.cookingMethod && <p>Possible cooking method: {draft.cookingMethod}</p>}
+          </div>}
           <form className="entry" onSubmit={(event) => submit(event, submitMeal)}>
             <label>Food<input required maxLength={120} value={name} onChange={(event) => setName(event.target.value)} /></label>
             <label>Calories (kcal)<input required type="number" min="0" max="99999.99" step="0.01" value={kcal}

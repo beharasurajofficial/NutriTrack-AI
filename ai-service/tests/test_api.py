@@ -134,3 +134,35 @@ def test_clips_model_strings_without_splitting_utf16_surrogates(monkeypatch):
     assert result["notes"] == "Check. " + "n" * 289 + emoji * 2
     assert len(result["notes"].encode("utf-16-le")) == 600
     assert result["kcal"] is None
+
+
+def test_recovers_one_malformed_photo_response_and_returns_quantities(client, monkeypatch):
+    monkeypatch.setenv("BEDROCK_MODEL_ID", "test-model")
+    responses = iter([
+        "not JSON",
+        '```json\n{"name":"Dal and rice","kcal":412.345,"notes":"Estimated",'
+        '"proteinG":15.125,"carbsG":72,"fatG":8,"gramsMin":250,"gramsMax":350,'
+        '"ingredients":["lentils","rice"],"cookingMethod":"boiled"}\n```',
+    ])
+    monkeypatch.setattr(inference, "_converse", lambda *_: next(responses))
+    response = client.post("/v1/vision/analyze", files={"photo": ("meal.jpg", photo_bytes())})
+    assert response.status_code == 200
+    assert response.json() == {
+        "name": "Dal and rice", "kcal": 412.35, "notes": "Estimated", "source": "bedrock",
+        "proteinG": 15.13, "carbsG": 72, "fatG": 8, "gramsMin": 250, "gramsMax": 350,
+        "ingredients": ["lentils", "rice"], "cookingMethod": "boiled",
+    }
+
+
+def test_does_not_retry_provider_connection_failure(monkeypatch):
+    monkeypatch.setenv("BEDROCK_MODEL_ID", "test-model")
+    calls = []
+
+    def fail(*_):
+        calls.append(1)
+        raise inference.InferenceUnavailable("provider_connection")
+
+    monkeypatch.setattr(inference, "_converse", fail)
+    with pytest.raises(inference.InferenceUnavailable):
+        inference.draft_meal("meal", None, "")
+    assert calls == [1]

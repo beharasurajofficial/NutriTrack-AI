@@ -2,7 +2,7 @@ from datetime import date as CalendarDate
 import logging
 from typing import Annotated, Literal
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, Header, HTTPException, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat
 from starlette.concurrency import run_in_threadpool
 
@@ -18,6 +18,13 @@ class MealDraft(BaseModel):
     kcal: FiniteFloat | None
     notes: str
     source: Literal["mock", "bedrock"]
+    proteinG: FiniteFloat | None = None
+    carbsG: FiniteFloat | None = None
+    fatG: FiniteFloat | None = None
+    gramsMin: FiniteFloat | None = None
+    gramsMax: FiniteFloat | None = None
+    ingredients: list[str] | None = None
+    cookingMethod: str | None = None
 
 
 class DayTotal(BaseModel):
@@ -59,10 +66,11 @@ def health() -> dict:
     return {"status": "ok"}
 
 
-@app.post("/v1/vision/analyze", response_model=MealDraft)
+@app.post("/v1/vision/analyze", response_model=MealDraft, response_model_exclude_unset=True)
 async def analyze(
     description: Annotated[str, Form(max_length=500)] = "",
     photo: Annotated[UploadFile | None, File()] = None,
+    request_id: Annotated[str | None, Header(alias="X-Request-ID", max_length=64)] = None,
 ) -> dict:
     description = description.strip()
     normalized, quality_note = None, ""
@@ -79,7 +87,7 @@ async def analyze(
     try:
         return await run_in_threadpool(draft_meal, description, normalized, quality_note)
     except InferenceUnavailable as exc:
-        logger.warning("Meal inference unavailable: reason=%s", exc.reason)
+        logger.warning("Meal inference unavailable: reason=%s request_id=%s", exc.reason, request_id or "none")
         raise HTTPException(503, "Meal estimate unavailable") from exc
 
 
