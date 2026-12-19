@@ -33,6 +33,8 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
   const [photoJob, setPhotoJob] = useState<string | null>(null);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [name, setName] = useState("");
+  const [mealType, setMealType] = useState("");
+  const [mealTime, setMealTime] = useState("");
   const [kcal, setKcal] = useState<string | number>("");
   const [macros, setMacros] = useState<Partial<Record<MacroKey, string | number>>>({});
   const [editingMeal, setEditingMeal] = useState<string | null>(null);
@@ -141,6 +143,8 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
     setDraft(result);
     setItems(result.items ?? []);
     setName(result.name);
+    setMealType(result.mealType ?? '');
+    setMealTime(result.mealTime?.slice(0,5) ?? '');
     setKcal(result.kcal ?? "");
     setMacros(Object.fromEntries(macroFields.map(([key]) => [key, result[key] ?? ""])));
     setProvenance({ sourceKind: result.sourceKind ?? result.source ?? "manual",
@@ -160,7 +164,8 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
 
   async function submitMeal() {
     if (!name.trim()) throw new Error("Enter a food name.");
-    const values: Record<string, unknown> = { name, kcal: items.length ? 0 : Number(kcal), ...provenance };
+    const values: Record<string, unknown> = { name, kcal: items.length ? 0 : Number(kcal), ...provenance,
+      mealType: mealType || null, mealTime: mealTime || null };
     if (items.length) values.items = items.map(item => ({ ...item, kcal: Number(item.kcal), grams: item.grams ? Number(item.grams) : null,
       ...Object.fromEntries(macroFields.map(([key]) => [key, item[key] === "" || item[key] == null ? null : Number(item[key])])) }));
     for (const [key] of macroFields) {
@@ -333,6 +338,11 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
           </div>}
           <form className="entry" onSubmit={(event) => submit(event, submitMeal)}>
             <label>Food<input required maxLength={120} value={name} onChange={(event) => setName(event.target.value)} /></label>
+            <label>Meal type<select value={mealType} onChange={event => setMealType(event.target.value)}>
+              <option value="">Unspecified</option><option value="BREAKFAST">Breakfast</option><option value="LUNCH">Lunch</option>
+              <option value="DINNER">Dinner</option><option value="SNACK">Snack</option>
+            </select></label>
+            <label>Meal time (optional)<input type="time" value={mealTime} onChange={event => setMealTime(event.target.value)} /></label>
             <label>Calories (kcal)<input required={items.length === 0} disabled={items.length > 0} type="number" min="0" max="99999.99" step="0.01" value={kcal}
               onChange={(event) => setKcal(event.target.value)} /></label>
             {macroFields.map(([key, label]) => <label key={key}>{label} (g, optional)

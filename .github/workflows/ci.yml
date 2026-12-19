@@ -65,14 +65,14 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - name: Test the PWA in Chromium
+      - name: Test the PWA in Chromium and mobile WebKit
         working-directory: frontend
         run: |
           npm ci
           npm test
           npm audit --audit-level=high
           npm run typecheck
-          npx playwright install --with-deps chromium
+          npx playwright install --with-deps chromium webkit
           npx playwright test
       - name: Verify manual logging with the AI container stopped
         run: |

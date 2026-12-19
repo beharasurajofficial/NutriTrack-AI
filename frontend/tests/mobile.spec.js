@@ -1,0 +1,27 @@
+import { expect, test } from "@playwright/test";
+import { fileURLToPath } from "node:url";
+
+test("mobile WebKit can sign in, receive a QR capture and review a draft", async ({ page, browser }) => {
+  await page.goto("http://localhost:8080");
+  await page.getByLabel("Username").fill(process.env.PILOT_USERNAME);
+  await page.locator("#sign-in").getByLabel("Password", { exact: true }).fill(process.env.PILOT_PASSWORD);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByText("Use your phone camera", { exact: true }).click();
+  await page.getByRole("button", { name: "Create phone capture code" }).click();
+  const link = page.getByRole("link", { name: "Open phone capture link" });
+  await expect(link).toBeVisible();
+  const phone = await browser.newContext();
+  try {
+    const camera = await phone.newPage();
+    await camera.goto(await link.getAttribute("href"));
+    await camera.getByLabel("Meal photo").setInputFiles(fileURLToPath(new URL("../public/icon-192.png", import.meta.url)));
+    await camera.getByRole("button", {name:"Send photo"}).click();
+    await expect(camera.getByText("Photo sent.", { exact: false })).toBeVisible();
+    await page.getByRole("button", {name:"Review phone photo draft"}).click({timeout:15000});
+    await expect(page.getByLabel("Food", { exact: true })).toHaveValue("Meal photo");
+  } finally {
+    await phone.close();
+  }
+  await page.getByRole("button", {name:"Sign out"}).click();
+  await expect(page.getByRole("heading", {name:"Pilot sign-in"})).toBeVisible();
+});

@@ -61,7 +61,7 @@ export function NutritionSettings({ goals, busy, onSave }: { goals: Goals; busy:
 }
 
 interface DayTotal { date: string; meals: number; kcal: number; proteinG: number | null; carbsG: number | null; fatG: number | null; incomplete: number }
-export interface Dashboard { day: DayTotal; history: DayTotal[]; calorieTarget: number | null; remainingKcal: number | null; expenditureKcal: number | null; balanceKcal: number | null; proteinTargetG: number | null; carbsTargetG: number | null; fatTargetG: number | null }
+export interface Dashboard { day: DayTotal; history: DayTotal[]; calorieTarget: number | null; remainingKcal: number | null; expenditureKcal: number | null; expenditureSensitivityLowKcal?: number | null; expenditureSensitivityHighKcal?: number | null; balanceKcal: number | null; proteinTargetG: number | null; carbsTargetG: number | null; fatTargetG: number | null }
 export function NutritionSummary({ result }: { result?: Dashboard | null }) {
   if (!result) return null;
   const { day, history } = result;
@@ -76,6 +76,8 @@ export function NutritionSummary({ result }: { result?: Dashboard | null }) {
       result.remainingKcal < 0 ? "above target" : "remaining"
     } of {display(result.calorieTarget)}</p>}
     {result.expenditureKcal != null && <p>Estimated expenditure {display(result.expenditureKcal)} kcal</p>}
+    {result.expenditureSensitivityLowKcal != null && result.expenditureSensitivityHighKcal != null &&
+      <p>Illustrative 10% sensitivity range: {display(result.expenditureSensitivityLowKcal)}–{display(result.expenditureSensitivityHighKcal)} kcal. Actual expenditure varies with activity and individual physiology.</p>}
     {result.balanceKcal != null && <p>Logged intake minus estimated expenditure {display(result.balanceKcal)} kcal</p>}
     <div className="macro-totals">{macros.map(([label, grams, target]) =>
       <span key={label}>{label} {display(grams)}{target == null ? " g" : " / " + display(target) + " g"}</span>)}</div>

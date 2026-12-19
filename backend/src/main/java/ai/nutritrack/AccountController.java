@@ -68,7 +68,7 @@ class AccountController {
             FROM nutrition_goal_history WHERE owner=:owner ORDER BY effective_date
             """).param("owner", owner).query().listOfRows());
         data.put("meals", database.sql("""
-            SELECT id, meal_date, name, kcal, protein_g, carbs_g, fat_g, source_kind, source_ref, portion_grams FROM meals
+            SELECT id, meal_date, name, kcal, protein_g, carbs_g, fat_g, source_kind, source_ref, portion_grams, meal_type, meal_time, consumed_at FROM meals
             WHERE owner = :owner ORDER BY meal_date, created_at, id
             """).param("owner", owner).query().listOfRows());
         data.put("mealItems", database.sql("""

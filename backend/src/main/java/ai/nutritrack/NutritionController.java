@@ -80,8 +80,10 @@ class NutritionController {
         BigDecimal expenditure = estimateExpenditure(goals, owner, date, day.kcal());
         BigDecimal balance = expenditure == null || day.meals() == 0 ? null : day.kcal().subtract(expenditure);
         BigDecimal carbTarget = carbTarget(goals, target);
+        BigDecimal low = goals.equation() == null || expenditure == null ? null : expenditure.multiply(new BigDecimal("0.90")).setScale(0,RoundingMode.HALF_UP);
+        BigDecimal high = goals.equation() == null || expenditure == null ? null : expenditure.multiply(new BigDecimal("1.10")).setScale(0,RoundingMode.HALF_UP);
         return new Dashboard(day, target, remaining, expenditure, balance, goals.proteinTargetG(),
-            carbTarget, goals.fatTargetG(), history);
+            carbTarget, goals.fatTargetG(), history, low, high);
     }
 
     private BigDecimal estimateExpenditure(Goals goals, String owner, LocalDate date, BigDecimal intake) {
@@ -154,5 +156,5 @@ class NutritionController {
                     BigDecimal carbsG, BigDecimal fatG, long incomplete) {}
     record Dashboard(DayTotal day, Integer calorieTarget, BigDecimal remainingKcal, BigDecimal expenditureKcal,
                      BigDecimal balanceKcal, Integer proteinTargetG, BigDecimal carbsTargetG, Integer fatTargetG,
-                     List<DayTotal> history) {}
+                     List<DayTotal> history, BigDecimal expenditureSensitivityLowKcal, BigDecimal expenditureSensitivityHighKcal) {}
 }

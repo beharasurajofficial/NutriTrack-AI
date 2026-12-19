@@ -101,13 +101,14 @@ def check_capture_events():
 
 
 def check_meal_items():
-    meal = {"id": str(uuid.uuid4()), "date": DAY, "name": "Rice and dal", "kcal": 0,
+    meal = {"id": str(uuid.uuid4()), "date": DAY, "name": "Rice and dal", "kcal": 0, "mealType": "LUNCH", "mealTime": "12:30:00",
             "items": [{"name": "Rice", "grams": 100, "kcal": 130, "carbsG": 28},
                       {"name": "Dal", "grams": 100, "kcal": 115, "carbsG": 20}]}
     headers = {**csrf(), "Content-Type": "application/json"}
     saved = request(MEALS, "POST", json.dumps(meal).encode(), headers=headers)
     assert saved["kcal"] == 245 and saved["carbsG"] == 48 and saved["portionGrams"] == 200
     assert saved["items"] == meal["items"]
+    assert saved["mealType"] == "LUNCH" and saved["mealTime"].startswith("12:30")
     assert request(MEALS, "POST", json.dumps(meal).encode(), headers=headers) == saved
     meal["items"][0]["name"] = "Steamed rice"
     request(MEALS, "POST", json.dumps(meal).encode(), 409, headers)
@@ -251,6 +252,7 @@ def check_nutrition():
     assert summary["day"]["incomplete"] == 1
     assert summary["day"]["fatG"] is None
     assert summary["expenditureKcal"] == 1982
+    assert summary["expenditureSensitivityLowKcal"] == 1784 and summary["expenditureSensitivityHighKcal"] == 2180
     assert summary["balanceKcal"] == -1752
     report = request(f"/api/v1/analytics?start={DAY}&end={DAY}")
     assert report["loggedDays"] == 1 and report["averageLoggedKcal"] == 230
@@ -329,6 +331,8 @@ def main():
     assert request(MEALS, "POST", body, headers=headers) == meal
     request(MEALS, "POST", json.dumps({**meal, "kcal": 1}).encode(), 409, headers)
     assert request(listing) == [meal]
+    assert request(MEALS + "?start=2026-12-11&end=2026-12-13&limit=1&offset=0") == [meal]
+    assert request(MEALS + "?start=2026-12-11&end=2026-12-13&limit=1&offset=1") == []
     request(MEALS + "/" + meal["id"], "DELETE", expected=204, headers=csrf())
     assert request(listing) == []
     check_analysis()

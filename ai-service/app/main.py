@@ -48,6 +48,8 @@ class NutritionSummary(BaseModel):
     calorieTarget: int | None = None
     remainingKcal: FiniteFloat | None = None
     expenditureKcal: FiniteFloat | None = None
+    expenditureSensitivityLowKcal: FiniteFloat | None = None
+    expenditureSensitivityHighKcal: FiniteFloat | None = None
     balanceKcal: FiniteFloat | None = None
     proteinTargetG: int | None = None
     carbsTargetG: FiniteFloat | None = None

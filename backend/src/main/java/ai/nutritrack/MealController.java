@@ -32,12 +32,23 @@ class MealController {
 
     @GetMapping("/meals")
     @Transactional(readOnly=true)
-    List<Meal> meals(Principal principal, @RequestParam LocalDate date) {
+    List<Meal> meals(Principal principal, @RequestParam(required=false) LocalDate date,
+                     @RequestParam(required=false) LocalDate start, @RequestParam(required=false) LocalDate end,
+                     @RequestParam(required=false) Integer limit, @RequestParam(defaultValue="0") int offset) {
+        if (date != null) {
+            if (start != null || end != null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+            start = date;
+            end = date;
+        }
+        if (start == null || end == null || end.isBefore(start) || end.isAfter(start.plusDays(365))
+                || offset < 0 || limit != null && (limit < 1 || limit > 500))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        int pageSize = limit == null ? (date == null ? 100 : Integer.MAX_VALUE) : limit;
         return database.sql("""
-            SELECT id, meal_date, name, kcal, protein_g, carbs_g, fat_g, source_kind, source_ref, portion_grams FROM meals
-            WHERE owner = :owner AND meal_date = :date ORDER BY created_at, id
+            SELECT id, meal_date, name, kcal, protein_g, carbs_g, fat_g, source_kind, source_ref, portion_grams, meal_type, meal_time FROM meals
+            WHERE owner = :owner AND meal_date BETWEEN :start AND :end ORDER BY meal_date, created_at, id LIMIT :limit OFFSET :offset
             """)
-            .param("owner", principal.getName()).param("date", date)
+            .param("owner", principal.getName()).param("start", start).param("end", end).param("limit",pageSize).param("offset",offset)
             .query(MealController::mapMeal).list().stream().map(meal -> withItems(principal.getName(), meal)).toList();
     }
 
@@ -52,8 +63,8 @@ class MealController {
         if (exists && !Objects.equals(items(owner, incoming.id()), incoming.items()))
             throw new ResponseStatusException(HttpStatus.CONFLICT);
         Meal saved = mealParameters(database.sql("""
-            INSERT INTO meals (owner, id, meal_date, name, kcal, protein_g, carbs_g, fat_g, source_kind, source_ref, portion_grams)
-            VALUES (:owner, :id, :date, :name, :kcal, :protein, :carbs, :fat, :source, :ref, :portion)
+            INSERT INTO meals (owner, id, meal_date, name, kcal, protein_g, carbs_g, fat_g, source_kind, source_ref, portion_grams, meal_type, meal_time, consumed_at)
+            VALUES (:owner, :id, :date, :name, :kcal, :protein, :carbs, :fat, :source, :ref, :portion, :type, :time, :consumed)
             ON CONFLICT (owner, id) DO UPDATE SET id = meals.id
             WHERE meals.meal_date = excluded.meal_date
               AND meals.name = excluded.name AND meals.kcal = excluded.kcal
@@ -63,7 +74,9 @@ class MealController {
               AND meals.source_kind IS NOT DISTINCT FROM excluded.source_kind
               AND meals.source_ref IS NOT DISTINCT FROM excluded.source_ref
               AND meals.portion_grams IS NOT DISTINCT FROM excluded.portion_grams
-            RETURNING id, meal_date, name, kcal, protein_g, carbs_g, fat_g, source_kind, source_ref, portion_grams
+              AND meals.meal_type IS NOT DISTINCT FROM excluded.meal_type
+              AND meals.meal_time IS NOT DISTINCT FROM excluded.meal_time
+            RETURNING id, meal_date, name, kcal, protein_g, carbs_g, fat_g, source_kind, source_ref, portion_grams, meal_type, meal_time
             """), principal, incoming)
             .query(MealController::mapMeal).optional()
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT));
@@ -83,9 +96,9 @@ class MealController {
         Meal saved = mealParameters(database.sql("""
             UPDATE meals SET meal_date = :date, name = :name, kcal = :kcal,
                 protein_g = :protein, carbs_g = :carbs, fat_g = :fat,
-                source_kind = :source, source_ref = :ref, portion_grams = :portion
+                source_kind = :source, source_ref = :ref, portion_grams = :portion, meal_type=:type, meal_time=:time, consumed_at=:consumed
             WHERE owner = :owner AND id = :id
-            RETURNING id, meal_date, name, kcal, protein_g, carbs_g, fat_g, source_kind, source_ref, portion_grams
+            RETURNING id, meal_date, name, kcal, protein_g, carbs_g, fat_g, source_kind, source_ref, portion_grams, meal_type, meal_time
             """), principal, incoming).query(MealController::mapMeal).optional()
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
         replaceItems(owner,id,incoming.items());
@@ -107,7 +120,7 @@ class MealController {
 
     private Meal withItems(String owner, Meal meal) {
         return new Meal(meal.id(),meal.date(),meal.name(),meal.kcal(),meal.proteinG(),meal.carbsG(),meal.fatG(),
-            meal.sourceKind(),meal.sourceRef(),meal.portionGrams(),items(owner,meal.id()));
+            meal.sourceKind(),meal.sourceRef(),meal.portionGrams(),items(owner,meal.id()),meal.mealType(),meal.mealTime());
     }
 
     private void replaceItems(String owner, UUID id, List<Item> records) {
@@ -126,8 +139,12 @@ class MealController {
         }
     }
 
-    private static JdbcClient.StatementSpec mealParameters(JdbcClient.StatementSpec statement,
+    private JdbcClient.StatementSpec mealParameters(JdbcClient.StatementSpec statement,
                                                             Principal principal, Meal incoming) {
+        String timezone = database.sql("SELECT time_zone FROM pilot_profiles WHERE owner=:owner")
+            .param("owner",principal.getName()).query(String.class).optional().orElse("UTC");
+        var consumed = incoming.mealTime() == null ? null :
+            incoming.date().atTime(incoming.mealTime()).atZone(java.time.ZoneId.of(timezone)).toOffsetDateTime();
         return statement.param("owner", principal.getName()).param("id", incoming.id())
             .param("date", incoming.date()).param("name", incoming.name().strip()).param("kcal", incoming.kcal())
             .param("protein", incoming.proteinG(), java.sql.Types.NUMERIC)
@@ -135,7 +152,9 @@ class MealController {
             .param("fat", incoming.fatG(), java.sql.Types.NUMERIC)
             .param("source", incoming.sourceKind(), java.sql.Types.VARCHAR)
             .param("ref", incoming.sourceRef(), java.sql.Types.VARCHAR)
-            .param("portion", incoming.portionGrams(), java.sql.Types.NUMERIC);
+            .param("portion", incoming.portionGrams(), java.sql.Types.NUMERIC)
+            .param("type",incoming.mealType(),java.sql.Types.VARCHAR).param("time",incoming.mealTime(),java.sql.Types.TIME)
+            .param("consumed",consumed,java.sql.Types.TIMESTAMP_WITH_TIMEZONE);
     }
 
     @DeleteMapping("/meals/{id}")
@@ -154,7 +173,7 @@ class MealController {
         return new Meal(row.getObject("id", UUID.class), row.getObject("meal_date", LocalDate.class),
             row.getString("name"), row.getBigDecimal("kcal"), row.getBigDecimal("protein_g"),
             row.getBigDecimal("carbs_g"), row.getBigDecimal("fat_g"), row.getString("source_kind"),
-            row.getString("source_ref"), row.getBigDecimal("portion_grams"), null);
+            row.getString("source_ref"), row.getBigDecimal("portion_grams"), null,row.getString("meal_type"),row.getObject("meal_time",java.time.LocalTime.class));
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -166,7 +185,9 @@ class MealController {
                 @Pattern(regexp="manual|mock|bedrock|barcode|catalog") String sourceKind,
                 @Size(max=200) String sourceRef,
                 @DecimalMin("0.01") @Digits(integer=5,fraction=2) BigDecimal portionGrams,
-                @Size(min=1,max=20) List<@NotNull @Valid Item> items) {
+                @Size(min=1,max=20) List<@NotNull @Valid Item> items,
+                @Pattern(regexp="BREAKFAST|LUNCH|DINNER|SNACK") String mealType,
+                java.time.LocalTime mealTime) {
         Meal normalized() {
             if (items == null) return this;
             List<Item> normalized = items.stream().map(Item::canonical).toList();
@@ -179,7 +200,7 @@ class MealController {
                 if (value != null && value.compareTo(new BigDecimal("99999.99")) > 0)
                     throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Meal totals exceed supported bounds");
             }
-            return new Meal(id,date,name,total,protein,carbs,fat,null,null,grams,normalized);
+            return new Meal(id,date,name,total,protein,carbs,fat,null,null,grams,normalized,mealType,mealTime);
         }
 
         private static BigDecimal sum(List<Item> items, java.util.function.Function<Item,BigDecimal> field) {
