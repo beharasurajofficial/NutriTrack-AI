@@ -44,7 +44,8 @@ export async function request(path, options = {}, retry = true) {
       status: response.status,
     });
   }
-  return response.status === 204 ? undefined : response.json();
+  const body = await response.text();
+  return body ? JSON.parse(body) : undefined;
 }
 
 export async function write(path, options = {}) {
