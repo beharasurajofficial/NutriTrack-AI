@@ -100,6 +100,21 @@ def check_capture_events():
     request(path, "DELETE", expected=204, headers=csrf())
 
 
+def check_meal_items():
+    meal = {"id": str(uuid.uuid4()), "date": DAY, "name": "Rice and dal", "kcal": 0,
+            "items": [{"name": "Rice", "grams": 100, "kcal": 130, "carbsG": 28},
+                      {"name": "Dal", "grams": 100, "kcal": 115, "carbsG": 20}]}
+    headers = {**csrf(), "Content-Type": "application/json"}
+    saved = request(MEALS, "POST", json.dumps(meal).encode(), headers=headers)
+    assert saved["kcal"] == 245 and saved["carbsG"] == 48 and saved["portionGrams"] == 200
+    assert saved["items"] == meal["items"]
+    assert request(MEALS, "POST", json.dumps(meal).encode(), headers=headers) == saved
+    meal["items"][0]["name"] = "Steamed rice"
+    request(MEALS, "POST", json.dumps(meal).encode(), 409, headers)
+    assert request(MEALS + "/" + meal["id"], "PUT", json.dumps(meal).encode(), headers=headers)["items"][0]["name"] == "Steamed rice"
+    request(MEALS + "/" + meal["id"], "DELETE", expected=204, headers=csrf())
+
+
 def check_fitness():
     for endpoint, fields, invalid in [
         ("/api/v1/workouts", {"activity": "Strength training", "minutes": 40, "sets": 3, "reps": 10, "loadKg": 20}, {"minutes": 0}),
@@ -189,7 +204,7 @@ def check_accounts(operator_login):
     exported = request("/api/v1/account/export")
     assert exported["account"] == email and exported["profile"] == profile
     assert exported["meals"] == []
-    assert set(exported) == {"version", "account", "profile", "nutritionGoals", "nutritionGoalHistory", "calorieTargetHistory", "meals", "workouts", "weights", "activity"}
+    assert set(exported) == {"version", "account", "profile", "nutritionGoals", "nutritionGoalHistory", "calorieTargetHistory", "meals", "mealItems", "workouts", "weights", "activity"}
     new_password = uuid.uuid4().hex
     request("/api/v1/account/password", "POST", json.dumps({"currentPassword": "wrong-password", "newPassword": new_password}).encode(), 400, headers)
     request("/api/v1/account/password", "POST", json.dumps({"currentPassword": password, "newPassword": new_password}).encode(), 204, headers)
@@ -314,6 +329,7 @@ def main():
     check_analysis()
     check_async_analysis()
     check_capture_events()
+    check_meal_items()
     check_fitness()
     check_nutrition()
     check_accounts(login)

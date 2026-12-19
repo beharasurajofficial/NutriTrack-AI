@@ -70,6 +70,10 @@ class AccountController {
             SELECT id, meal_date, name, kcal, protein_g, carbs_g, fat_g, source_kind, source_ref, portion_grams FROM meals
             WHERE owner = :owner ORDER BY meal_date, created_at, id
             """).param("owner", owner).query().listOfRows());
+        data.put("mealItems", database.sql("""
+            SELECT meal_id, position, name, grams, kcal, protein_g, carbs_g, fat_g, source_kind, source_ref
+            FROM meal_items WHERE owner=:owner ORDER BY meal_id,position
+            """).param("owner",owner).query().listOfRows());
         data.put("workouts", database.sql("""
             SELECT id, log_date, activity, minutes, sets, reps, load_kg FROM workouts
             WHERE owner = :owner ORDER BY log_date, created_at, id

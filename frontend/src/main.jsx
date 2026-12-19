@@ -21,6 +21,7 @@ function Dashboard({ onSignInRequired }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState(null);
+  const [items, setItems] = useState([]);
   const [photoJob, setPhotoJob] = useState(null);
   const [photoUrl, setPhotoUrl] = useState(null);
   const [name, setName] = useState("");
@@ -122,6 +123,7 @@ function Dashboard({ onSignInRequired }) {
     setPhotoUrl(null);
     setEditingMeal(null);
     setDraft(result);
+    setItems(result.items ?? []);
     setName(result.name);
     setKcal(result.kcal ?? "");
     setMacros(Object.fromEntries(macroFields.map(([key]) => [key, result[key] ?? ""])));
@@ -142,7 +144,9 @@ function Dashboard({ onSignInRequired }) {
 
   async function submitMeal() {
     if (!name.trim()) throw new Error("Enter a food name.");
-    const values = { name, kcal: Number(kcal), ...provenance };
+    const values = { name, kcal: items.length ? 0 : Number(kcal), ...provenance };
+    if (items.length) values.items = items.map(item => ({ ...item, kcal: Number(item.kcal), grams: item.grams ? Number(item.grams) : null,
+      ...Object.fromEntries(macroFields.map(([key]) => [key, item[key] === "" || item[key] == null ? null : Number(item[key])])) }));
     for (const [key] of macroFields) {
       values[key] = macros[key] == null || macros[key] === "" ? null : Number(macros[key]);
     }
@@ -293,17 +297,33 @@ function Dashboard({ onSignInRequired }) {
           </div>}
           <form className="entry" onSubmit={(event) => submit(event, submitMeal)}>
             <label>Food<input required maxLength={120} value={name} onChange={(event) => setName(event.target.value)} /></label>
-            <label>Calories (kcal)<input required type="number" min="0" max="99999.99" step="0.01" value={kcal}
+            <label>Calories (kcal)<input required={items.length === 0} disabled={items.length > 0} type="number" min="0" max="99999.99" step="0.01" value={kcal}
               onChange={(event) => setKcal(event.target.value)} /></label>
             {macroFields.map(([key, label]) => <label key={key}>{label} (g, optional)
-              <input type="number" min="0" max="99999.99" step="0.01" value={macros[key] ?? ""}
+              <input type="number" disabled={items.length > 0} min="0" max="99999.99" step="0.01" value={macros[key] ?? ""}
                 onChange={(event) => setMacros({ ...macros, [key]: event.target.value })} />
             </label>)}
+            <details className="entry" open={items.length > 0}>
+              <summary>Meal items (optional)</summary>
+              {items.map((item, index) => <fieldset key={index}>
+                <legend>Food item {index + 1}</legend>
+                <label>Item name<input required maxLength={120} value={item.name}
+                  onChange={event => setItems(items.map((value,i) => i === index ? {...value,name:event.target.value} : value))} /></label>
+                {[["grams","Portion (grams)"],["kcal","Item calories (kcal)"],...macroFields].map(([key,label]) => <label key={key}>{label}
+                  <input type="number" required={key === "kcal"} min={key === "grams" ? "0.01" : "0"} max="99999.99" step="0.01"
+                    value={item[key] ?? ""} onChange={event => setItems(items.map((value,i) => i === index ? {...value,[key]:event.target.value} : value))} />
+                </label>)}
+                <button type="button" className="secondary" disabled={busy} onClick={() => setItems(items.filter((_,i) => index !== i))}>Remove item</button>
+              </fieldset>)}
+              <button type="button" className="secondary" disabled={busy || items.length >= 20}
+                onClick={() => setItems([...items,{ name:"",kcal:"", grams:"", sourceKind:"manual" }])}>Add food item</button>
+              {items.length > 0 && <p>Meal totals are calculated from the items.</p>}
+            </details>
             <button disabled={busy || !date}>{editingMeal ? "Save meal changes" : draft ? "Confirm meal" : "Add meal"}</button>
             {editingMeal && <button type="button" className="secondary" onClick={clearMealForm} disabled={busy}>Cancel edit</button>}
           </form>
           <LogList records={displayed?.meals} kind="meals" busy={busy} remove={remove} edit={editMeal}
-            describe={(meal) => meal.name + " · " + meal.kcal + " kcal"} />
+            describe={(meal) => meal.name + " · " + meal.kcal + " kcal" + (meal.items ? " · " + meal.items.length + " items" : "")} />
         </section>
         <section className="card">
           <h2>Fitness</h2>

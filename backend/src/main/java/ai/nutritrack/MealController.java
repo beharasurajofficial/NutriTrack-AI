@@ -7,6 +7,8 @@ import java.math.BigDecimal;
 import java.security.Principal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Objects;
+import org.springframework.transaction.annotation.Transactional;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -29,18 +31,27 @@ class MealController {
     }
 
     @GetMapping("/meals")
+    @Transactional(readOnly=true)
     List<Meal> meals(Principal principal, @RequestParam LocalDate date) {
         return database.sql("""
             SELECT id, meal_date, name, kcal, protein_g, carbs_g, fat_g, source_kind, source_ref, portion_grams FROM meals
             WHERE owner = :owner AND meal_date = :date ORDER BY created_at, id
             """)
             .param("owner", principal.getName()).param("date", date)
-            .query(MealController::mapMeal).list();
+            .query(MealController::mapMeal).list().stream().map(meal -> withItems(principal.getName(), meal)).toList();
     }
 
     @PostMapping("/meals")
+    @Transactional
     Meal addMeal(Principal principal, @Valid @RequestBody Meal incoming) {
-        return mealParameters(database.sql("""
+        incoming = incoming.normalized();
+        String owner = principal.getName();
+        lockMeal(owner, incoming.id());
+        boolean exists = database.sql("SELECT EXISTS(SELECT 1 FROM meals WHERE owner=:owner AND id=:id)")
+            .param("owner", owner).param("id", incoming.id()).query(Boolean.class).single();
+        if (exists && !Objects.equals(items(owner, incoming.id()), incoming.items()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT);
+        Meal saved = mealParameters(database.sql("""
             INSERT INTO meals (owner, id, meal_date, name, kcal, protein_g, carbs_g, fat_g, source_kind, source_ref, portion_grams)
             VALUES (:owner, :id, :date, :name, :kcal, :protein, :carbs, :fat, :source, :ref, :portion)
             ON CONFLICT (owner, id) DO UPDATE SET id = meals.id
@@ -56,14 +67,20 @@ class MealController {
             """), principal, incoming)
             .query(MealController::mapMeal).optional()
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT));
+        if (!exists) replaceItems(owner, saved.id(), incoming.items());
+        return withItems(owner, saved);
     }
 
     @PutMapping("/meals/{id}")
+    @Transactional
     Meal updateMeal(Principal principal, @PathVariable UUID id, @Valid @RequestBody Meal incoming) {
         if (!id.equals(incoming.id())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
-        return mealParameters(database.sql("""
+        incoming = incoming.normalized();
+        String owner = principal.getName();
+        lockMeal(owner,id);
+        Meal saved = mealParameters(database.sql("""
             UPDATE meals SET meal_date = :date, name = :name, kcal = :kcal,
                 protein_g = :protein, carbs_g = :carbs, fat_g = :fat,
                 source_kind = :source, source_ref = :ref, portion_grams = :portion
@@ -71,6 +88,42 @@ class MealController {
             RETURNING id, meal_date, name, kcal, protein_g, carbs_g, fat_g, source_kind, source_ref, portion_grams
             """), principal, incoming).query(MealController::mapMeal).optional()
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        replaceItems(owner,id,incoming.items());
+        return withItems(owner,saved);
+    }
+
+    private void lockMeal(String owner, UUID id) {
+        database.sql("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))")
+            .param("key",owner + "|" + id).query().singleRow();
+    }
+
+    private List<Item> items(String owner, UUID id) {
+        List<Item> records = database.sql("""
+            SELECT name, grams, kcal, protein_g, carbs_g, fat_g, source_kind, source_ref
+            FROM meal_items WHERE owner=:owner AND meal_id=:id ORDER BY position
+            """).param("owner",owner).param("id",id).query(Item.class).list();
+        return records.isEmpty() ? null : records.stream().map(Item::canonical).toList();
+    }
+
+    private Meal withItems(String owner, Meal meal) {
+        return new Meal(meal.id(),meal.date(),meal.name(),meal.kcal(),meal.proteinG(),meal.carbsG(),meal.fatG(),
+            meal.sourceKind(),meal.sourceRef(),meal.portionGrams(),items(owner,meal.id()));
+    }
+
+    private void replaceItems(String owner, UUID id, List<Item> records) {
+        database.sql("DELETE FROM meal_items WHERE owner=:owner AND meal_id=:id")
+            .param("owner",owner).param("id",id).update();
+        if (records == null) return;
+        for (int i=0; i<records.size(); i++) {
+            Item item = records.get(i);
+            database.sql("""
+                INSERT INTO meal_items VALUES (:owner,:id,:position,:name,:grams,:kcal,:protein,:carbs,:fat,:source,:ref)
+                """).param("owner",owner).param("id",id).param("position",i).param("name",item.name())
+                .param("grams",item.grams(),java.sql.Types.NUMERIC).param("kcal",item.kcal())
+                .param("protein",item.proteinG(),java.sql.Types.NUMERIC).param("carbs",item.carbsG(),java.sql.Types.NUMERIC)
+                .param("fat",item.fatG(),java.sql.Types.NUMERIC).param("source",item.sourceKind(),java.sql.Types.VARCHAR)
+                .param("ref",item.sourceRef(),java.sql.Types.VARCHAR).update();
+        }
     }
 
     private static JdbcClient.StatementSpec mealParameters(JdbcClient.StatementSpec statement,
@@ -87,7 +140,9 @@ class MealController {
 
     @DeleteMapping("/meals/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
     void deleteMeal(Principal principal, @PathVariable UUID id) {
+        lockMeal(principal.getName(),id);
         int removed = database.sql("DELETE FROM meals WHERE owner = :owner AND id = :id")
             .param("owner", principal.getName()).param("id", id).update();
         if (removed == 0) {
@@ -99,7 +154,7 @@ class MealController {
         return new Meal(row.getObject("id", UUID.class), row.getObject("meal_date", LocalDate.class),
             row.getString("name"), row.getBigDecimal("kcal"), row.getBigDecimal("protein_g"),
             row.getBigDecimal("carbs_g"), row.getBigDecimal("fat_g"), row.getString("source_kind"),
-            row.getString("source_ref"), row.getBigDecimal("portion_grams"));
+            row.getString("source_ref"), row.getBigDecimal("portion_grams"), null);
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -110,5 +165,49 @@ class MealController {
                 @DecimalMin("0") @Digits(integer = 5, fraction = 2) BigDecimal fatG,
                 @Pattern(regexp="manual|mock|bedrock|barcode|catalog") String sourceKind,
                 @Size(max=200) String sourceRef,
-                @DecimalMin("0.01") @Digits(integer=5,fraction=2) BigDecimal portionGrams) {}
+                @DecimalMin("0.01") @Digits(integer=5,fraction=2) BigDecimal portionGrams,
+                @Size(min=1,max=20) List<@NotNull @Valid Item> items) {
+        Meal normalized() {
+            if (items == null) return this;
+            List<Item> normalized = items.stream().map(Item::canonical).toList();
+            BigDecimal total = sum(normalized, Item::kcal);
+            BigDecimal protein = sum(normalized, Item::proteinG);
+            BigDecimal carbs = sum(normalized, Item::carbsG);
+            BigDecimal fat = sum(normalized, Item::fatG);
+            BigDecimal grams = sum(normalized, Item::grams);
+            for (BigDecimal value : new BigDecimal[]{total, protein, carbs, fat, grams}) {
+                if (value != null && value.compareTo(new BigDecimal("99999.99")) > 0)
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Meal totals exceed supported bounds");
+            }
+            return new Meal(id,date,name,total,protein,carbs,fat,null,null,grams,normalized);
+        }
+
+        private static BigDecimal sum(List<Item> items, java.util.function.Function<Item,BigDecimal> field) {
+            BigDecimal total = BigDecimal.ZERO;
+            for (Item item : items) {
+                BigDecimal value = field.apply(item);
+                if (value == null) return null;
+                total = total.add(value);
+            }
+            return total;
+        }
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record Item(@NotBlank @Size(max=120) String name,
+                @DecimalMin("0.01") @Digits(integer=5,fraction=2) BigDecimal grams,
+                @NotNull @DecimalMin("0") @Digits(integer=5,fraction=2) BigDecimal kcal,
+                @DecimalMin("0") @Digits(integer=5,fraction=2) BigDecimal proteinG,
+                @DecimalMin("0") @Digits(integer=5,fraction=2) BigDecimal carbsG,
+                @DecimalMin("0") @Digits(integer=5,fraction=2) BigDecimal fatG,
+                @Pattern(regexp="manual|mock|bedrock|barcode|catalog") String sourceKind,
+                @Size(max=200) String sourceRef) {
+        Item canonical() {
+            return new Item(name.strip(), number(grams), number(kcal), number(proteinG), number(carbsG),
+                number(fatG), sourceKind, sourceRef);
+        }
+        private static BigDecimal number(BigDecimal value) {
+            return value == null ? null : value.stripTrailingZeros();
+        }
+    }
 }
