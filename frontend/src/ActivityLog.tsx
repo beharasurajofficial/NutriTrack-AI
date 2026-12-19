@@ -3,11 +3,11 @@ import React, { useState } from "react";
 const labels = { SLEEP: "Sleep", WALKING: "Walking", WORKOUT: "Workout interval", STEPS: "Daily steps" };
 
 type ActivityKind = keyof typeof labels;
-interface ActivityValues {
+export interface ActivityValues {
   kind: ActivityKind; startMinute: number | null; durationMinutes: number | null;
   met: number | null; steps: number | null;
 }
-interface ActivityRecord extends ActivityValues { id: string; }
+export interface ActivityRecord extends ActivityValues { id: string; }
 export function ActivityLog({ records, disabled, onSave, onRemove }: {
   records?: ActivityRecord[]; disabled: boolean; onSave: (values: ActivityValues) => void; onRemove: (id: string) => void;
 }) {

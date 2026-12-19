@@ -33,3 +33,9 @@ server:
         http-only: true
         same-site: strict
         secure: ${PILOT_SECURE_COOKIE:true}
+
+springdoc:
+  api-docs:
+    enabled: ${PILOT_OPENAPI_ENABLED:false}
+  swagger-ui:
+    enabled: ${PILOT_OPENAPI_ENABLED:false}

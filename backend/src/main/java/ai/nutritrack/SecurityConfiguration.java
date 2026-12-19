@@ -19,7 +19,8 @@ class SecurityConfiguration {
     }
 
     @Bean
-    SecurityFilterChain pilotSecurity(HttpSecurity http, AuthTokens tokens, JdbcClient db) throws Exception {
+    SecurityFilterChain pilotSecurity(HttpSecurity http, AuthTokens tokens, JdbcClient db,
+        @org.springframework.beans.factory.annotation.Value("${PILOT_OPENAPI_ENABLED:false}") boolean openApi) throws Exception {
         http.securityContext(context -> context.securityContextRepository(
                 new org.springframework.security.web.context.NullSecurityContextRepository()))
             .sessionManagement(session -> session.disable())
@@ -28,14 +29,16 @@ class SecurityConfiguration {
             .logout(logout -> logout.disable())
             .addFilterBefore(new AuthFilter(tokens, db),
                 org.springframework.security.web.authentication.AnonymousAuthenticationFilter.class)
-            .authorizeHttpRequests(requests -> requests
+            .authorizeHttpRequests(requests -> {
+                if (openApi) requests.requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll();
+                requests
                 .dispatcherTypeMatchers(DispatcherType.ERROR, DispatcherType.ASYNC).permitAll()
                 .requestMatchers("/", "/index.html", "/assets/**", "/manifest.webmanifest", "/sw.js",
                     "/offline.html", "/icon.svg", "/icon-192.png", "/icon-512.png",
                     "/api/v1/csrf", "/api/v1/session", "/api/v1/auth/register", "/api/v1/auth/verify", "/api/v1/auth/forgot",
                     "/api/v1/auth/resend", "/api/v1/auth/reset", "/api/v1/auth/refresh", "/logout",
                     "/api/v1/capture/redeem", "/api/v1/capture/upload", "/login").permitAll()
-                .anyRequest().authenticated())
+                .anyRequest().authenticated(); })
             .exceptionHandling(errors -> errors.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
             .headers(headers -> headers.contentSecurityPolicy(policy -> policy.policyDirectives(
                 "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; form-action 'self'")));

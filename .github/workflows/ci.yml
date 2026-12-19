@@ -65,6 +65,8 @@ jobs:
         working-directory: frontend
         run: |
           npm ci
+          npm test
+          npm run typecheck
           npx playwright install --with-deps chromium
           npx playwright test
       - name: Verify manual logging with the AI container stopped

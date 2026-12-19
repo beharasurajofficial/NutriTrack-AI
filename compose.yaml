@@ -33,6 +33,7 @@ services:
       SMTP_SECURE: "false"
       AUTH_FROM: pilot@example.test
       AUTH_ORIGIN: http://localhost:8080
+      PILOT_OPENAPI_ENABLED: "true"
       PILOT_SECURE_COOKIE: "false"
       AI_SERVICE_URL: http://ai-service:8000
       PILOT_AI_DAILY_LIMIT: ${PILOT_AI_DAILY_LIMIT:-30}

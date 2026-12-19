@@ -1,11 +1,11 @@
 import { write } from "./api";
 
-export async function startPhoneCapture(token, signal) {
-  const page = document.getElementById("phone-capture");
-  const form = page.querySelector("form");
-  const input = form.elements.photo;
-  const status = page.querySelector("[role=status]");
-  const button = form.querySelector("button");
+export async function startPhoneCapture(token: string, signal: AbortSignal) {
+  const page = document.getElementById("phone-capture")!;
+  const form = page.querySelector("form")!;
+  const input = form.elements.namedItem("photo") as HTMLInputElement;
+  const status = page.querySelector<HTMLElement>("[role=status]")!;
+  const button = form.querySelector("button")!;
   page.hidden = false;
   form.hidden = true;
   form.reset();
@@ -13,7 +13,7 @@ export async function startPhoneCapture(token, signal) {
   button.disabled = false;
   status.textContent = "Connecting to the original device…";
   try {
-    const { grant } = await write("/api/v1/capture/redeem", {
+    const { grant } = await write<{grant: string}>("/api/v1/capture/redeem", {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ token }),
       signal,

@@ -1,13 +1,15 @@
 import React, { useState } from "react";
 import { create } from "./api";
 
-const display = (value) => value == null ? "—" : new Intl.NumberFormat().format(value);
-const optionalNumber = (data, field) => data.get(field) ? Number(data.get(field)) : null;
+const display = (value: number | null | undefined) => value == null ? "—" : new Intl.NumberFormat().format(value);
+const optionalNumber = (data: FormData, field: string) => data.get(field) ? Number(data.get(field)) : null;
 
-export function NutritionSettings({ goals, busy, onSave }) {
+export interface Goals { componentMode?: boolean; equation?: string | null; maintenanceKcal?: number | null;
+  heightCm?: number | null; age?: number | null; activityFactor?: number | null; proteinTargetG?: number | null; fatTargetG?: number | null }
+export function NutritionSettings({ goals, busy, onSave }: { goals: Goals; busy: boolean; onSave: (values: Record<string, unknown>) => void }) {
   const [mode, setMode] = useState(goals.componentMode ? "component" : goals.equation ? "estimate" : goals.maintenanceKcal ? "manual" : "none");
 
-  function settings(data) {
+  function settings(data: FormData) {
     return {
       maintenanceKcal: mode === "manual" ? optionalNumber(data, "maintenanceKcal") : null,
       heightCm: ["estimate", "component"].includes(mode) ? optionalNumber(data, "heightCm") : null,
@@ -58,10 +60,12 @@ export function NutritionSettings({ goals, busy, onSave }) {
   </details>;
 }
 
-export function NutritionSummary({ result }) {
+interface DayTotal { date: string; meals: number; kcal: number; proteinG: number | null; carbsG: number | null; fatG: number | null; incomplete: number }
+export interface Dashboard { day: DayTotal; history: DayTotal[]; calorieTarget: number | null; remainingKcal: number | null; expenditureKcal: number | null; balanceKcal: number | null; proteinTargetG: number | null; carbsTargetG: number | null; fatTargetG: number | null }
+export function NutritionSummary({ result }: { result?: Dashboard | null }) {
   if (!result) return null;
   const { day, history } = result;
-  const macros = [
+  const macros: [string, number | null, number | null][] = [
     ["Protein", day.proteinG, result.proteinTargetG],
     ["Carbs", day.carbsG, result.carbsTargetG],
     ["Fat", day.fatG, result.fatTargetG],
@@ -88,24 +92,24 @@ export function NutritionSummary({ result }) {
   </>;
 }
 
-export function NutritionAssistant({ date, disabled, onSessionExpired }) {
+export function NutritionAssistant({ date, disabled, onSessionExpired }: { date: string; disabled: boolean; onSessionExpired: (message: string) => void }) {
   const [answer, setAnswer] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  async function ask(event) {
+  async function ask(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const topic = new FormData(event.currentTarget).get("topic");
     setBusy(true);
     setError("");
     setAnswer("");
     try {
-      const result = await create("/api/v1/assistant", { date, topic });
+      const result = await create<{answer: string}>("/api/v1/assistant", { date, topic });
       setAnswer(result.answer);
     } catch (failure) {
-      if (failure.status === 401) onSessionExpired(failure.message);
-      else if (failure.status === 503) setError("The assistant is unavailable. Your nutrition summary is still available.");
-      else setError(failure.message);
+      if (failure instanceof Error && 'status' in failure && failure.status === 401) onSessionExpired(failure.message);
+      else if (failure instanceof Error && 'status' in failure && failure.status === 503) setError("The assistant is unavailable. Your nutrition summary is still available.");
+      else setError(failure instanceof Error ? failure.message : 'Assistant unavailable.');
     } finally {
       setBusy(false);
     }

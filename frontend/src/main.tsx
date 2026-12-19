@@ -7,43 +7,51 @@ import { RemoteCapture } from "./RemoteCapture";
 import { FoodCatalog } from "./FoodCatalog";
 import { ActivityLog } from "./ActivityLog";
 import { History } from "./History";
+import type { ActivityRecord } from "./ActivityLog";
+import type { Goals, Dashboard as NutritionDashboard } from "./Nutrition";
+import type { MealDraft, MealRecord, MealItem, MacroKey, Provenance } from "./mealTypes";
+type Profile = {displayName: string; timeZone: string; dailyKcal: number | null};
+type Workout = {id: string; activity: string; minutes: number; sets?: number; reps?: number; loadKg?: number};
+type Weight = {id: string; date: string; kg: number};
+type Logs = {date: string; meals: MealRecord[]; workouts: Workout[]; weights: Weight[]; weightTrend: Weight[]; nutrition: NutritionDashboard; activity: ActivityRecord[]};
+type Job = {id: string; state: string; draft?: MealDraft; photoAvailable: boolean};
 
 const api = "/api/v1";
 const localTime = new Date();
 const today = new Date(localTime.getTime() - localTime.getTimezoneOffset() * 60_000)
   .toISOString().slice(0, 10);
-const macroFields = [["proteinG", "Protein"], ["carbsG", "Carbs"], ["fatG", "Fat"]];
+const macroFields: [MacroKey, string][] = [["proteinG", "Protein"], ["carbsG", "Carbs"], ["fatG", "Fat"]];
 
-function Dashboard({ onSignInRequired }) {
+function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) => void }) {
   const [date, setDate] = useState(today);
-  const [logs, setLogs] = useState(null);
+  const [logs, setLogs] = useState<Logs | null>(null);
   const [refresh, setRefresh] = useState(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [draft, setDraft] = useState(null);
-  const [items, setItems] = useState([]);
-  const [photoJob, setPhotoJob] = useState(null);
-  const [photoUrl, setPhotoUrl] = useState(null);
+  const [draft, setDraft] = useState<MealDraft | null>(null);
+  const [items, setItems] = useState<MealItem[]>([]);
+  const [photoJob, setPhotoJob] = useState<string | null>(null);
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [name, setName] = useState("");
-  const [kcal, setKcal] = useState("");
-  const [macros, setMacros] = useState({});
-  const [editingMeal, setEditingMeal] = useState(null);
-  const [provenance, setProvenance] = useState({});
+  const [kcal, setKcal] = useState<string | number>("");
+  const [macros, setMacros] = useState<Partial<Record<MacroKey, string | number>>>({});
+  const [editingMeal, setEditingMeal] = useState<string | null>(null);
+  const [provenance, setProvenance] = useState<Provenance>({});
   const [captureType, setCaptureType] = useState("file");
-  const [cameraPhoto, setCameraPhoto] = useState(null);
+  const [cameraPhoto, setCameraPhoto] = useState<File | null>(null);
   const [description, setDescription] = useState("");
-  const [account, setAccount] = useState(null);
-  const [profile, setProfile] = useState(null);
-  const [goals, setGoals] = useState(null);
+  const [account, setAccount] = useState<{operator: boolean} | null>(null);
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [goals, setGoals] = useState<Goals | null>(null);
   const [invite, setInvite] = useState("");
   const [notice, setNotice] = useState("");
-  const pending = useRef({});
+  const pending = useRef<Record<string,{signature: string; id: string}>>({});
 
   useEffect(() => {
     const controller = new AbortController();
     const options = { signal: controller.signal };
-    Promise.all(["account"].map((part) => request(api + "/" + part, options)))
-      .then(([identity]) => {
+    request<{operator: boolean}>(api + "/account", options)
+      .then(identity => {
         if (controller.signal.aborted) return;
         setAccount(identity);
 
@@ -60,9 +68,17 @@ function Dashboard({ onSignInRequired }) {
     if (!date) return;
     const controller = new AbortController();
     const suffix = "?" + new URLSearchParams({ date });
-    Promise.all(["meals", "workouts", "weights", "weights/trend", "dashboard", "activity", "goals", "profile"].map((type) =>
-      request(api + "/" + type + suffix, { signal: controller.signal })
-    )).then(([meals, workouts, weights, weightTrend, nutrition, activity, nutritionGoals, settings]) => {
+    const options = { signal: controller.signal };
+    Promise.all([
+      request<MealRecord[]>(api + "/meals" + suffix, options),
+      request<Workout[]>(api + "/workouts" + suffix, options),
+      request<Weight[]>(api + "/weights" + suffix, options),
+      request<Weight[]>(api + "/weights/trend" + suffix, options),
+      request<NutritionDashboard>(api + "/dashboard" + suffix, options),
+      request<ActivityRecord[]>(api + "/activity" + suffix, options),
+      request<Goals>(api + "/goals" + suffix, options),
+      request<Profile>(api + "/profile" + suffix, options)
+    ]).then(([meals, workouts, weights, weightTrend, nutrition, activity, nutritionGoals, settings]) => {
       if (controller.signal.aborted) return;
       setGoals(nutritionGoals);
       setProfile(settings);
@@ -76,31 +92,31 @@ function Dashboard({ onSignInRequired }) {
     return () => controller.abort();
   }, [date, refresh, onSignInRequired]);
 
-  async function run(operation) {
+  async function run(operation: () => Promise<void>) {
     setBusy(true);
     setError("");
     setNotice("");
     try {
       await operation();
     } catch (failure) {
-      if (failure.status === 401) {
+      if (failure instanceof Error && 'status' in failure && failure.status === 401) {
         onSignInRequired(failure.message);
         return;
       }
-      setError(failure.message);
+      setError(failure instanceof Error ? failure.message : 'Request failed.');
     } finally {
       setBusy(false);
     }
   }
 
-  function submit(event, operation) {
+  function submit(event: React.FormEvent<HTMLFormElement>, operation: (data: FormData, form: HTMLFormElement) => Promise<void>) {
     event.preventDefault();
     const form = event.currentTarget;
     const data = new FormData(form);
     run(() => operation(data, form));
   }
 
-  async function save(kind, values) {
+  async function save(kind: string, values: object) {
     const signature = JSON.stringify({ ...values, date });
     if (pending.current[kind]?.signature !== signature) {
       pending.current[kind] = { signature, id: crypto.randomUUID() };
@@ -110,7 +126,7 @@ function Dashboard({ onSignInRequired }) {
     setRefresh((count) => count + 1);
   }
 
-  function remove(kind, id) {
+  function remove(kind: string, id: string) {
     run(async () => {
       await write(api + "/" + kind + "/" + id, { method: "DELETE" });
       setRefresh((count) => count + 1);
@@ -118,7 +134,7 @@ function Dashboard({ onSignInRequired }) {
   }
 
   const displayed = logs?.date === date ? logs : null;
-  function useDraft(result) {
+  function useDraft(result: MealDraft) {
     setPhotoJob(null);
     setPhotoUrl(null);
     setEditingMeal(null);
@@ -136,7 +152,7 @@ function Dashboard({ onSignInRequired }) {
     setDraft(null);
   }
 
-  function editMeal(meal) {
+  function editMeal(meal: MealRecord) {
     useDraft(meal);
     setDraft(null);
     setEditingMeal(meal.id);
@@ -144,7 +160,7 @@ function Dashboard({ onSignInRequired }) {
 
   async function submitMeal() {
     if (!name.trim()) throw new Error("Enter a food name.");
-    const values = { name, kcal: items.length ? 0 : Number(kcal), ...provenance };
+    const values: Record<string, unknown> = { name, kcal: items.length ? 0 : Number(kcal), ...provenance };
     if (items.length) values.items = items.map(item => ({ ...item, kcal: Number(item.kcal), grams: item.grams ? Number(item.grams) : null,
       ...Object.fromEntries(macroFields.map(([key]) => [key, item[key] === "" || item[key] == null ? null : Number(item[key])])) }));
     for (const [key] of macroFields) {
@@ -202,7 +218,7 @@ function Dashboard({ onSignInRequired }) {
         <summary>Profile and daily calorie target</summary>
         <form className="entry" onSubmit={(event) => submit(event, async (data) => {
           const target = String(data.get("dailyKcal"));
-          const saved = await write(api + "/profile?" + new URLSearchParams({ date }), {
+          const saved = await write<Profile>(api + "/profile?" + new URLSearchParams({ date }), {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ displayName: data.get("displayName"), timeZone: data.get("timeZone"),
@@ -221,13 +237,13 @@ function Dashboard({ onSignInRequired }) {
         </form>
         {account?.operator && <div className="entry">
           <button className="secondary" disabled={busy} onClick={() => run(async () => {
-            setInvite((await write(api + "/invites")).code);
+            setInvite((await write<{code: string}>(api + "/invites")).code);
           })}>Generate one-time signup code</button>
           {invite && <label>Invitation code (expires in 24 hours)<input value={invite} readOnly /></label>}
         </div>}
       </details>}
       {goals && <NutritionSettings key={date + JSON.stringify(goals)} goals={goals} busy={busy} onSave={(values) => run(async () => {
-        const saved = await write(api + "/goals?" + new URLSearchParams({ date }), {
+        const saved = await write<Goals>(api + "/goals?" + new URLSearchParams({ date }), {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(values),
@@ -246,19 +262,20 @@ function Dashboard({ onSignInRequired }) {
           <form onSubmit={(event) => submit(event, async (data) => {
             const input = new FormData();
             const description = String(data.get("description")).trim();
-            const photo = cameraPhoto ?? data.get("photo");
+            const selectedPhoto = data.get("photo");
+            const photo = cameraPhoto ?? (selectedPhoto instanceof File ? selectedPhoto : null);
             if (!description && !photo?.size) throw new Error("Enter a meal description or choose a photo.");
-            if (photo?.size > 8 * 1024 * 1024) throw new Error("Choose a photo smaller than 8 MB.");
+            if ((photo?.size ?? 0) > 8 * 1024 * 1024) throw new Error("Choose a photo smaller than 8 MB.");
             if (description) input.append("description", description);
             if (photo?.size) input.append("photo", photo);
             const id = crypto.randomUUID();
             input.append("id", id);
-            let job = await write(api + "/analyses?async=true", { body: input });
+            let job = await write<Job>(api + "/analyses?async=true", { body: input });
             for (let attempt = 0; attempt < 90 && ["QUEUED", "RUNNING"].includes(job.state); attempt++) {
               await new Promise(resolve => setTimeout(resolve, 1000));
-              job = await request(api + "/analyses/" + id);
+              job = await request<Job>(api + "/analyses/" + id);
             }
-            if (job.state !== "READY") throw new Error("Meal analysis could not finish. Try again or log manually.");
+            if (job.state !== "READY" || !job.draft) throw new Error("Meal analysis could not finish. Try again or log manually.");
             useDraft(job.draft);
             if (job.photoAvailable) setPhotoJob(id);
           })}>
@@ -275,14 +292,15 @@ function Dashboard({ onSignInRequired }) {
           <FoodCatalog disabled={busy} onDraft={useDraft} onSessionExpired={onSignInRequired} />
           <RemoteCapture disabled={busy} onDraft={useDraft} onSessionExpired={onSignInRequired} />
           {draft && <p className="notice" role="status">{{
+            manual: "Manual meal draft.",
             mock: "Demo draft. Enter your own calorie estimate.",
             barcode: "Packaged food draft.",
             catalog: "Catalog nutrition draft.",
             bedrock: "AI estimate. Check the food and portion before saving.",
-          }[draft.source]} {draft.notes}</p>}
+          }[draft.source ?? 'manual']} {draft.notes}</p>}
           {photoJob && <div className="entry">
             <button type="button" className="secondary" disabled={busy} onClick={() => run(async () => {
-              const result = await request(api + "/analyses/" + photoJob + "/photo");
+              const result = await request<{url: string}>(api + "/analyses/" + photoJob + "/photo");
               setPhotoUrl(result.url);
             })}>Get private photo link</button>
             {photoUrl && <a href={photoUrl} target="_blank" rel="noreferrer">Open meal photo (expires in two minutes)</a>}
@@ -294,7 +312,8 @@ function Dashboard({ onSignInRequired }) {
               event.preventDefault();
               const grams = Number(new FormData(event.currentTarget).get("grams"));
               const match = draft.catalogMatch;
-              const portion = value => value == null ? null : Number((value * grams / 100).toFixed(2));
+              if (!match) return;
+              const portion = (value: number | null) => value == null ? null : Number((value * grams / 100).toFixed(2));
               useDraft({name: match.name, kcal: portion(match.kcalPer100), proteinG: portion(match.proteinPer100),
                 carbsG: portion(match.carbsPer100), fatG: portion(match.fatPer100), source: "catalog",
                 sourceRef: "USDA FDC " + match.fdcId + " / " + match.sourceRevision, portionGrams: grams,
@@ -309,7 +328,7 @@ function Dashboard({ onSignInRequired }) {
               draft.gramsMin != null && draft.gramsMax != null ? draft.gramsMin + "–" + draft.gramsMax :
               draft.gramsMin != null ? "at least " + draft.gramsMin : "up to " + draft.gramsMax
             } g</p>}
-            {draft.ingredients?.length > 0 && <p>Possible ingredients: {draft.ingredients.join(", ")}</p>}
+            {draft.ingredients && draft.ingredients.length > 0 && <p>Possible ingredients: {draft.ingredients.join(", ")}</p>}
             {draft.cookingMethod && <p>Possible cooking method: {draft.cookingMethod}</p>}
           </div>}
           <form className="entry" onSubmit={(event) => submit(event, submitMeal)}>
@@ -326,7 +345,7 @@ function Dashboard({ onSignInRequired }) {
                 <legend>Food item {index + 1}</legend>
                 <label>Item name<input required maxLength={120} value={item.name}
                   onChange={event => setItems(items.map((value,i) => i === index ? {...value,name:event.target.value} : value))} /></label>
-                {[["grams","Portion (grams)"],["kcal","Item calories (kcal)"],...macroFields].map(([key,label]) => <label key={key}>{label}
+                {([["grams","Portion (grams)"],["kcal","Item calories (kcal)"],...macroFields] as [MacroKey | "grams" | "kcal", string][]).map(([key,label]) => <label key={key}>{label}
                   <input type="number" required={key === "kcal"} min={key === "grams" ? "0.01" : "0"} max="99999.99" step="0.01"
                     value={item[key] ?? ""} onChange={event => setItems(items.map((value,i) => i === index ? {...value,[key]:event.target.value} : value))} />
                 </label>)}
@@ -383,9 +402,9 @@ function Dashboard({ onSignInRequired }) {
   </>;
 }
 
-function WeightTrend({ points }) {
+function WeightTrend({ points }: {points?: Weight[]}) {
   if (!points?.length) return null;
-  const latest = points.at(-1);
+  const latest = points[points.length - 1];
   const change = Math.round((latest.kg - points[0].kg) * 100) / 100;
   const format = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2, signDisplay: "exceptZero" });
   return <details className="entry">
@@ -399,7 +418,7 @@ function WeightTrend({ points }) {
   </details>;
 }
 
-function LogList({ records, kind, busy, remove, edit, describe }) {
+function LogList<T extends {id: string}>({ records, kind, busy, remove, edit, describe }: {records?: T[]; kind: string; busy: boolean; remove: (kind: string,id: string) => void; edit?: (record: T) => void; describe: (record: T) => string}) {
   if (!records?.length) return null;
   return <ul>{records.map((record) => <li key={record.id}>
     {describe(record)}
@@ -412,7 +431,7 @@ function LogList({ records, kind, busy, remove, edit, describe }) {
   </li>)}</ul>;
 }
 
-export function mountDashboard(element, onSignInRequired) {
+export function mountDashboard(element: HTMLElement, onSignInRequired: (message?: string) => void) {
   const root = createRoot(element);
   root.render(<Dashboard onSignInRequired={onSignInRequired} />);
   return () => root.unmount();

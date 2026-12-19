@@ -1,14 +1,14 @@
 import { create, request, write } from "./api";
 import "./style.css";
 
-const signIn = document.getElementById("sign-in");
-const registration = document.getElementById("registration");
-const status = document.getElementById("auth-status");
-const dashboard = document.getElementById("root");
+const signIn = document.getElementById("sign-in")!;
+const registration = document.getElementById("registration")!;
+const status = document.getElementById("auth-status")!;
+const dashboard = document.getElementById("root")!;
 const initialSession = new AbortController();
-let unmountDashboard;
+let unmountDashboard: (()=>void) | undefined;
 
-function showStatus(message, error = false) {
+function showStatus(message: string, error = false) {
   status.textContent = message;
   status.hidden = !message;
   status.setAttribute("role", error ? "alert" : "status");
@@ -29,7 +29,7 @@ async function showDashboard() {
   registration.hidden = true;
   showStatus("Loading your logs…");
   try {
-    const { mountDashboard } = await import("./main.jsx");
+    const { mountDashboard } = await import("./main");
     dashboard.hidden = false;
     unmountDashboard = mountDashboard(dashboard, showSignIn);
     showStatus("");
@@ -38,53 +38,54 @@ async function showDashboard() {
   }
 }
 
-function handleSubmit(event, operation) {
+function handleSubmit(event: SubmitEvent, operation: (data: FormData, form: HTMLFormElement) => Promise<void>) {
   event.preventDefault();
   initialSession.abort();
-  const form = event.currentTarget;
+  const form = event.currentTarget as HTMLFormElement;
   const data = new FormData(form);
-  const button = event.submitter ?? form.querySelector("button");
+  const button = (event.submitter as HTMLButtonElement | null) ?? form.querySelector("button")!;
   button.disabled = true;
   showStatus("");
   return operation(data, form).catch((failure) => {
     showStatus(failure.message, true);
   }).finally(() => {
-    if (form.elements.password) form.elements.password.value = "";
+    const password = form.elements.namedItem('password');
+    if (password instanceof HTMLInputElement) password.value = '';
     button.disabled = false;
   });
 }
 
-signIn.querySelector("form").addEventListener("submit", (event) => handleSubmit(event, async (data) => {
-  await write("/login", { body: new URLSearchParams(data) });
+signIn.querySelector("form")!.addEventListener("submit", (event) => handleSubmit(event, async (data) => {
+  await write("/login", { body: new URLSearchParams(Array.from(data, ([name,value]) => [name,String(value)])) });
   await showDashboard();
 }));
 
-registration.querySelector("form").addEventListener("submit", (event) => handleSubmit(event, async (data, form) => {
+registration.querySelector("form")!.addEventListener("submit", (event) => handleSubmit(event, async (data, form) => {
   try {
     await create("/api/v1/auth/register", Object.fromEntries(data));
   } catch (failure) {
-    if (failure.status === 400) throw new Error("Check the invitation code and password requirements.");
-    if (failure.status === 409) throw new Error("This email already has a pilot account.");
+    if (failure instanceof Error && 'status' in failure && failure.status === 400) throw new Error("Check the invitation code and password requirements.");
+    if (failure instanceof Error && 'status' in failure && failure.status === 409) throw new Error("This email already has a pilot account.");
     throw failure;
   }
   form.reset();
   showSignIn("Check your email to verify your account before signing in.");
 }));
 
-document.getElementById("show-registration").addEventListener("click", () => {
+document.getElementById("show-registration")!.addEventListener("click", () => {
   initialSession.abort();
   signIn.hidden = true;
   registration.hidden = false;
   showStatus("");
-  registration.querySelector("input").focus();
+  registration.querySelector("input")!.focus();
 });
 
-document.getElementById("show-sign-in").addEventListener("click", () => {
+document.getElementById("show-sign-in")!.addEventListener("click", () => {
   showSignIn();
-  signIn.querySelector("input").focus();
+  signIn.querySelector("input")!.focus();
 });
 
-let phoneCaptureJob;
+let phoneCaptureJob: AbortController | undefined;
 
 function openPhoneCapture() {
   const captureToken = new URLSearchParams(location.hash.slice(1)).get("capture");
@@ -105,8 +106,8 @@ function openPhoneCapture() {
 }
 
 window.addEventListener("hashchange", openPhoneCapture);
-document.getElementById("mail-request").addEventListener("submit", event => {
-  const action = event.submitter?.value || "forgot";
+(document.getElementById("mail-request") as HTMLFormElement).addEventListener("submit", event => {
+  const action = (event.submitter as HTMLButtonElement | null)?.value || "forgot";
   handleSubmit(event, async data => {
     await create("/api/v1/auth/" + action, Object.fromEntries(data));
     showStatus("If the account is eligible, check your email for a link.");
@@ -119,14 +120,14 @@ function openMailAction() {
   const token = params.get(action);
   if (!token) return false;
   history.replaceState(null, "", location.pathname);
-  const section = document.getElementById("email-action");
+  const section = document.getElementById("email-action")!;
   signIn.hidden = true;
   section.hidden = false;
-  const form = section.querySelector("form");
+  const form = section.querySelector("form")!;
   if (action === "verify") {
-    form.elements.password.disabled = true;
-    form.querySelector("label").hidden = true;
-    form.querySelector("button").textContent = "Verify email";
+    (form.elements.namedItem("password") as HTMLInputElement).disabled = true;
+    form.querySelector("label")!.hidden = true;
+    form.querySelector("button")!.textContent = "Verify email";
   }
   form.addEventListener("submit", event => handleSubmit(event, async data => {
     await create("/api/v1/auth/" + action, { token, ...Object.fromEntries(data) });
@@ -137,7 +138,7 @@ function openMailAction() {
 }
 
 if (!openMailAction() && !openPhoneCapture()) {
-  request("/api/v1/session", { signal: initialSession.signal }).then(({ authenticated }) => {
+  request<{authenticated: boolean}>("/api/v1/session", { signal: initialSession.signal }).then(({ authenticated }) => {
     if (authenticated && !initialSession.signal.aborted) return showDashboard();
   }).catch((failure) => {
     if (!initialSession.signal.aborted) showStatus(failure.message, true);

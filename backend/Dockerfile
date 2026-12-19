@@ -2,7 +2,7 @@ FROM node:22-bookworm-slim AS frontend
 WORKDIR /ui
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit
-COPY frontend/index.html ./
+COPY frontend/index.html frontend/tsconfig.json ./
 COPY frontend/public public
 COPY frontend/src src
 RUN npm run build

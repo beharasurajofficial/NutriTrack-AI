@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { request, write } from "./api";
+import type { MealDraft } from "./mealTypes";
 
 const active = new Set(["CREATED", "REDEEMED", "ANALYZING"]);
 const messages = {
@@ -14,9 +15,9 @@ const messages = {
 
 type CaptureState = keyof typeof messages;
 interface Pair { id: string; url: string }
-interface CaptureStatus { state: CaptureState; draft?: Record<string, unknown> }
+interface CaptureStatus { state: CaptureState; draft?: MealDraft }
 export function RemoteCapture({ disabled, onDraft, onSessionExpired }: {
-  disabled: boolean; onDraft: (draft: Record<string, unknown>) => void; onSessionExpired: (message: string) => void;
+  disabled: boolean; onDraft: (draft: MealDraft) => void; onSessionExpired: (message: string) => void;
 }) {
   const [pair, setPair] = useState<Pair | null>(null);
   const [status, setStatus] = useState<CaptureStatus | null>(null);

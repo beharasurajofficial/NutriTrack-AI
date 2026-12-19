@@ -1,11 +1,25 @@
 import React, { useEffect, useRef, useState } from "react";
 import { request } from "./api";
+import type { MealDraft } from "./mealTypes";
 
-export function VoiceDescription({ value, onChange, disabled }) {
+interface SpeechResult { results: ArrayLike<ArrayLike<{ transcript: string }>> }
+interface Recognition {
+  lang: string; onresult: ((event: SpeechResult) => void) | null; onerror: (() => void) | null; onend: (() => void) | null;
+  start(): void; stop(): void; abort(): void;
+}
+interface BarcodeDetectorInstance { detect(bitmap: ImageBitmap): Promise<{rawValue: string}[]> }
+interface BarcodeDetectorConstructor {
+  new(options: { formats: string[] }): BarcodeDetectorInstance;
+  getSupportedFormats(): Promise<string[]>;
+}
+type CaptureWindow = Window & { SpeechRecognition?: new() => Recognition; webkitSpeechRecognition?: new() => Recognition; BarcodeDetector?: BarcodeDetectorConstructor };
+const captureWindow = window as CaptureWindow;
+interface Product { name: string; kcalPer100: number | null; proteinPer100: number | null; carbsPer100: number | null; fatPer100: number | null }
+export function VoiceDescription({ value, onChange, disabled }: {value: string; onChange: (value:string)=>void; disabled: boolean}) {
   const [listening, setListening] = useState(false);
   const [message, setMessage] = useState("");
-  const active = useRef(null);
-  const Recognition = window.SpeechRecognition ?? window.webkitSpeechRecognition;
+  const active = useRef<Recognition | null>(null);
+  const Recognition = captureWindow.SpeechRecognition ?? captureWindow.webkitSpeechRecognition;
 
   useEffect(() => () => {
     if (active.current) {
@@ -21,6 +35,7 @@ export function VoiceDescription({ value, onChange, disabled }) {
       active.current.stop();
       return;
     }
+    if (!Recognition) return;
     const recognition = new Recognition();
     recognition.lang = document.documentElement.lang || "en";
     recognition.onresult = (event) => {
@@ -53,25 +68,25 @@ export function VoiceDescription({ value, onChange, disabled }) {
   </>;
 }
 
-export function BarcodeLookup({ disabled, onDraft, onSessionExpired }) {
+export function BarcodeLookup({ disabled, onDraft, onSessionExpired }: {disabled: boolean; onDraft: (draft: MealDraft) => void; onSessionExpired: (message: string) => void}) {
   const [code, setCode] = useState("");
-  const [product, setProduct] = useState(null);
+  const [product, setProduct] = useState<Product | null>(null);
   const [amount, setAmount] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const operation = useRef(null);
+  const operation = useRef<AbortController | null>(null);
   const canScan = "BarcodeDetector" in window && "createImageBitmap" in window;
 
   useEffect(() => () => operation.current?.abort(), []);
 
-  function changeCode(value) {
+  function changeCode(value: string) {
     setCode(value);
     setProduct(null);
     setAmount("");
     setError("");
   }
 
-  async function lookup(event) {
+  async function lookup(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const controller = new AbortController();
     operation.current = controller;
@@ -79,23 +94,24 @@ export function BarcodeLookup({ disabled, onDraft, onSessionExpired }) {
     setError("");
     setProduct(null);
     try {
-      const result = await request("/api/v1/foods/barcodes/" + encodeURIComponent(code.trim()),
+      const result = await request<Product>("/api/v1/foods/barcodes/" + encodeURIComponent(code.trim()),
         { signal: controller.signal });
       if (!controller.signal.aborted) setProduct(result);
       setAmount("");
     } catch (failure) {
       if (controller.signal.aborted) return;
-      if (failure.status === 401) onSessionExpired(failure.message);
-      else if (failure.status === 404) setError("Product unavailable. You can enter it manually.");
-      else if (failure.status === 429) setError("Wait a few seconds before looking up another barcode.");
-      else if (failure.status === 503) setError("The food catalog is unavailable. You can enter the food manually.");
+      const status = failure instanceof Error && 'status' in failure ? failure.status : undefined;
+      if (status === 401 && failure instanceof Error) onSessionExpired(failure.message);
+      else if (status === 404) setError("Product unavailable. You can enter it manually.");
+      else if (status === 429) setError("Wait a few seconds before looking up another barcode.");
+      else if (status === 503) setError("The food catalog is unavailable. You can enter the food manually.");
       else setError("Check the barcode number and try again.");
     } finally {
       if (!controller.signal.aborted) setBusy(false);
     }
   }
 
-  async function scan(event) {
+  async function scan(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = "";
     if (!file) return;
@@ -108,10 +124,12 @@ export function BarcodeLookup({ disabled, onDraft, onSessionExpired }) {
     try {
       const bitmap = await createImageBitmap(file, { resizeWidth: 1600 });
       try {
-        const formats = (await window.BarcodeDetector.getSupportedFormats())
+        const detector = captureWindow.BarcodeDetector;
+        if (!detector) throw new Error('Barcode detector unavailable');
+        const formats = (await detector.getSupportedFormats())
           .filter((format) => ["ean_8", "ean_13", "upc_a", "itf"].includes(format));
         if (!formats.length) throw new Error("No supported barcode formats");
-        const result = await new window.BarcodeDetector({ formats }).detect(bitmap);
+        const result = await new detector({ formats }).detect(bitmap);
         const found = result.find(({ rawValue }) => /^(?:\d{8}|\d{12,14})$/.test(rawValue));
         if (!found) throw new Error("No barcode detected");
         changeCode(found.rawValue);
@@ -125,9 +143,10 @@ export function BarcodeLookup({ disabled, onDraft, onSessionExpired }) {
     }
   }
 
-  function useProduct(event) {
+  function useProduct(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const portion = (per100) => per100 == null ? null : Number((per100 * Number(amount) / 100).toFixed(2));
+    if (!product) return;
+    const portion = (per100: number | null) => per100 == null ? null : Number((per100 * Number(amount) / 100).toFixed(2));
     onDraft({ name: product.name, kcal: portion(product.kcalPer100), proteinG: portion(product.proteinPer100),
       carbsG: portion(product.carbsPer100), fatG: portion(product.fatPer100),
       notes: "Check the package label and your portion before saving.",
@@ -156,9 +175,9 @@ export function BarcodeLookup({ disabled, onDraft, onSessionExpired }) {
   </details>;
 }
 
-export function LiveCamera({ disabled, onPhoto }) {
-  const video = useRef(null);
-  const stream = useRef(null);
+export function LiveCamera({ disabled, onPhoto }: {disabled: boolean; onPhoto: (photo: File | null) => void}) {
+  const video = useRef<HTMLVideoElement | null>(null);
+  const stream = useRef<MediaStream | null>(null);
   const generation = useRef(0);
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState("");
@@ -189,6 +208,7 @@ export function LiveCamera({ disabled, onPhoto }) {
         camera.getTracks().forEach(track => track.stop());
         return;
       }
+      if (!video.current) { camera.getTracks().forEach(track => track.stop()); return; }
       stream.current = camera;
       video.current.srcObject = camera;
       setOpen(true);
@@ -200,12 +220,15 @@ export function LiveCamera({ disabled, onPhoto }) {
   }
 
   function take() {
+    if (!video.current) return;
     const canvas = document.createElement("canvas");
     canvas.width = video.current.videoWidth;
     canvas.height = video.current.videoHeight;
     if (!canvas.width || !canvas.height) return;
     const current = generation.current;
-    canvas.getContext("2d").drawImage(video.current, 0, 0);
+    const context = canvas.getContext("2d");
+    if (!context) return;
+    context.drawImage(video.current, 0, 0);
     canvas.toBlob(blob => {
       if (generation.current !== current || !blob) return;
       onPhoto(new File([blob], "meal-camera.jpg", { type: "image/jpeg" }));

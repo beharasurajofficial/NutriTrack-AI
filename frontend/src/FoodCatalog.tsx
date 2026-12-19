@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { request } from "./api";
 
-interface Food {
+export interface Food {
   fdcId: number; name: string; preparation: string; sourceRevision: string;
   kcalPer100: number | null; proteinPer100: number | null; carbsPer100: number | null; fatPer100: number | null;
 }

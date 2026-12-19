@@ -291,6 +291,9 @@ def main():
     else:
         raise RuntimeError("Pilot API did not start")
 
+    spec = request("/v3/api-docs")
+    assert "/api/v1/analyses" in spec["paths"]
+    assert "/api/v1/auth/refresh" in spec["paths"]
     listing = MEALS + "?date=" + DAY
     assert request("/api/v1/session") == {"authenticated": False}
     request(listing, expected=401)
