@@ -161,6 +161,20 @@ function Dashboard({ onSignInRequired }) {
     </div>
     {error && <p role="alert" className="notice">{error}</p>}
     {notice && <p role="status" className="notice">{notice}</p>}
+      {account && !account.operator && <details className="card">
+        <summary>Account security</summary>
+        <form className="entry" onSubmit={(event) => submit(event, async (data, form) => {
+          await create(api + "/account/password", {
+            currentPassword: data.get("currentPassword"), newPassword: data.get("newPassword"),
+          });
+          form.reset();
+          onSignInRequired("Password changed. Sign in with your new password.");
+        })}>
+          <label>Current password<input type="password" name="currentPassword" autoComplete="current-password" required maxLength={72} /></label>
+          <label>New password<input type="password" name="newPassword" autoComplete="new-password" required minLength={12} maxLength={72} /></label>
+          <button disabled={busy}>Change password</button>
+        </form>
+      </details>}
       {profile && <details className="card profile-card" open={!profile.displayName}>
         <summary>Profile and daily calorie target</summary>
         <form className="entry" onSubmit={(event) => submit(event, async (data) => {

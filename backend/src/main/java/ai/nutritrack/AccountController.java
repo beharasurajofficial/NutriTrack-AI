@@ -1,6 +1,7 @@
 package ai.nutritrack;
 
 import jakarta.validation.Valid;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.constraints.*;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -43,6 +44,27 @@ class AccountController {
     @GetMapping("/account")
     Account account(Principal principal) {
         return new Account(principal.getName().equals(operator));
+    }
+
+    @PostMapping("/account/password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void changePassword(Principal principal, @Valid @RequestBody PasswordChange input, HttpServletRequest request) {
+        String owner = principal.getName();
+        if (owner.equals(operator)) throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        if (input.newPassword().getBytes(StandardCharsets.UTF_8).length > 72 ||
+            input.currentPassword().getBytes(StandardCharsets.UTF_8).length > 72) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        }
+        String existing = database.sql("SELECT password_hash FROM pilot_accounts WHERE email = :owner")
+            .param("owner", owner).query(String.class).optional()
+            .orElseThrow(() -> new ResponseStatusException(HttpStatus.FORBIDDEN));
+        if (!passwords.matches(input.currentPassword(), existing)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Current password is incorrect");
+        }
+        int changed = database.sql("UPDATE pilot_accounts SET password_hash = :newHash WHERE email = :owner AND password_hash = :oldHash")
+            .param("newHash", passwords.encode(input.newPassword())).param("owner", owner).param("oldHash", existing).update();
+        if (changed != 1) throw new ResponseStatusException(HttpStatus.CONFLICT);
+        request.getSession().invalidate();
     }
 
     @GetMapping("/session")
@@ -155,6 +177,8 @@ class AccountController {
     record Account(boolean operator) {}
     record SessionStatus(boolean authenticated) {}
     record Invite(String code) {}
+    record PasswordChange(@NotBlank @Size(max=72) String currentPassword,
+                          @NotBlank @Size(min=12,max=72) String newPassword) {}
     record Registration(@NotBlank @Email @Size(max=254) String email,
                         @NotBlank @Size(min=12, max=72) String password,
                         @NotBlank @Size(max=64) String code) {}

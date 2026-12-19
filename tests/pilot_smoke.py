@@ -110,6 +110,13 @@ def check_accounts(operator_login):
     assert exported["account"] == email and exported["profile"] == profile
     assert exported["meals"] == []
     assert set(exported) == {"version", "account", "profile", "nutritionGoals", "meals", "workouts", "weights", "activity"}
+    new_password = uuid.uuid4().hex
+    request("/api/v1/account/password", "POST", json.dumps({"currentPassword": "wrong-password", "newPassword": new_password}).encode(), 400, headers)
+    request("/api/v1/account/password", "POST", json.dumps({"currentPassword": password, "newPassword": new_password}).encode(), 204, headers)
+    assert request("/api/v1/session") == {"authenticated": False}
+    for submitted, status in ((password, 401), (new_password, 204)):
+        request("/login", "POST", urllib.parse.urlencode({"username": email, "password": submitted}).encode(), status,
+                {**csrf(), "Content-Type": "application/x-www-form-urlencoded"})
     request("/logout", "POST", expected=204, headers=csrf())
     request("/login", "POST", operator_login, 204, {
         **csrf(), "Content-Type": "application/x-www-form-urlencoded"
