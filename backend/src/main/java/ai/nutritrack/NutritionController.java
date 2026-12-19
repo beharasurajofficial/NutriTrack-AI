@@ -25,28 +25,30 @@ class NutritionController {
     }
 
     @GetMapping("/goals")
-    Goals goals(Principal principal) {
+    Goals goals(Principal principal, @RequestParam(required=false) LocalDate date) {
+        LocalDate effective = date == null ? LocalDate.now() : date;
         return database.sql("""
             SELECT maintenance_kcal, height_cm, age, equation, activity_factor, protein_target_g, fat_target_g, component_mode
-            FROM nutrition_goals WHERE owner = :owner
-            """).param("owner", principal.getName()).query(Goals.class).optional()
+            FROM nutrition_goal_history WHERE owner = :owner AND effective_date <= :date ORDER BY effective_date DESC LIMIT 1
+            """).param("owner", principal.getName()).param("date", effective).query(Goals.class).optional()
             .orElse(new Goals(null, null, null, null, null, null, null, false));
     }
 
     @PutMapping("/goals")
-    Goals saveGoals(Principal principal, @Valid @RequestBody Goals input) {
+    @Transactional
+    Goals saveGoals(Principal principal, @Valid @RequestBody Goals input, @RequestParam(required=false) LocalDate date) {
         if (!input.validMode()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose one expenditure method");
         }
         database.sql("""
-            INSERT INTO nutrition_goals (owner, maintenance_kcal, height_cm, age, equation, activity_factor,
+            INSERT INTO nutrition_goal_history (owner, effective_date, maintenance_kcal, height_cm, age, equation, activity_factor,
                 protein_target_g, fat_target_g, component_mode)
-            VALUES (:owner, :maintenance, :height, :age, :equation, :factor, :protein, :fat, :component)
-            ON CONFLICT (owner) DO UPDATE SET maintenance_kcal = excluded.maintenance_kcal,
+            VALUES (:owner, :effective, :maintenance, :height, :age, :equation, :factor, :protein, :fat, :component)
+            ON CONFLICT (owner, effective_date) DO UPDATE SET maintenance_kcal = excluded.maintenance_kcal,
                 height_cm = excluded.height_cm, age = excluded.age, equation = excluded.equation,
                 activity_factor = excluded.activity_factor, protein_target_g = excluded.protein_target_g,
                 fat_target_g = excluded.fat_target_g, component_mode = excluded.component_mode
-            """).param("owner", principal.getName()).param("maintenance", input.maintenanceKcal(), Types.INTEGER)
+            """).param("owner", principal.getName()).param("effective", date == null ? LocalDate.of(1,1,1) : date).param("maintenance", input.maintenanceKcal(), Types.INTEGER)
             .param("height", input.heightCm(), Types.INTEGER).param("age", input.age(), Types.INTEGER)
             .param("equation", input.equation(), Types.VARCHAR).param("factor", input.activityFactor(), Types.NUMERIC)
             .param("protein", input.proteinTargetG(), Types.INTEGER).param("fat", input.fatTargetG(), Types.INTEGER)
@@ -58,7 +60,7 @@ class NutritionController {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     Dashboard dashboard(Principal principal, @RequestParam LocalDate date) {
         String owner = principal.getName();
-        Goals goals = goals(principal);
+        Goals goals = goals(principal, date);
         List<DayTotal> history = database.sql("""
             SELECT meal_date AS date, count(*) AS meals, sum(kcal) AS kcal,
                 sum(protein_g) AS protein_g, sum(carbs_g) AS carbs_g, sum(fat_g) AS fat_g,
@@ -68,8 +70,12 @@ class NutritionController {
             """).param("owner", owner).param("start", date.minusDays(6)).param("date", date).query(DayTotal.class).list();
         DayTotal day = history.stream().filter(point -> point.date().equals(date)).findFirst()
             .orElse(new DayTotal(date, 0, BigDecimal.ZERO, null, null, null, 0));
-        Integer target = database.sql("SELECT daily_kcal FROM pilot_profiles WHERE owner = :owner AND daily_kcal IS NOT NULL")
-            .param("owner", owner).query(Integer.class).optional().orElse(null);
+        Integer target = database.sql("""
+            SELECT daily_kcal FROM calorie_target_history
+            WHERE owner=:owner AND effective_date<=:date ORDER BY effective_date DESC LIMIT 1
+            """).param("owner", owner).param("date", date)
+            .query((row, index) -> java.util.Optional.ofNullable(row.getObject("daily_kcal", Integer.class)))
+            .optional().flatMap(value -> value).orElse(null);
         BigDecimal remaining = target == null ? null : BigDecimal.valueOf(target).subtract(day.kcal());
         BigDecimal expenditure = estimateExpenditure(goals, owner, date, day.kcal());
         BigDecimal balance = expenditure == null || day.meals() == 0 ? null : day.kcal().subtract(expenditure);

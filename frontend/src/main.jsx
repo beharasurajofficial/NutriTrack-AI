@@ -41,12 +41,12 @@ function Dashboard({ onSignInRequired }) {
   useEffect(() => {
     const controller = new AbortController();
     const options = { signal: controller.signal };
-    Promise.all(["account", "profile", "goals"].map((part) => request(api + "/" + part, options)))
-      .then(([identity, settings, nutritionGoals]) => {
+    Promise.all(["account"].map((part) => request(api + "/" + part, options)))
+      .then(([identity]) => {
         if (controller.signal.aborted) return;
         setAccount(identity);
-        setProfile(settings);
-        setGoals(nutritionGoals);
+
+
       }).catch((failure) => {
         if (controller.signal.aborted) return;
         if (failure.status === 401) onSignInRequired(failure.message);
@@ -59,10 +59,12 @@ function Dashboard({ onSignInRequired }) {
     if (!date) return;
     const controller = new AbortController();
     const suffix = "?" + new URLSearchParams({ date });
-    Promise.all(["meals", "workouts", "weights", "weights/trend", "dashboard", "activity"].map((type) =>
+    Promise.all(["meals", "workouts", "weights", "weights/trend", "dashboard", "activity", "goals", "profile"].map((type) =>
       request(api + "/" + type + suffix, { signal: controller.signal })
-    )).then(([meals, workouts, weights, weightTrend, nutrition, activity]) => {
+    )).then(([meals, workouts, weights, weightTrend, nutrition, activity, nutritionGoals, settings]) => {
       if (controller.signal.aborted) return;
+      setGoals(nutritionGoals);
+      setProfile(settings);
       setLogs({ date, meals, workouts, weights, weightTrend, nutrition, activity });
     }).catch((failure) => {
       if (controller.signal.aborted) return;
@@ -192,11 +194,11 @@ function Dashboard({ onSignInRequired }) {
           </form>
         </details>
       </details>}
-      {profile && <details className="card profile-card" open={!profile.displayName}>
+      {profile && <details key={date + JSON.stringify(profile)} className="card profile-card" open={!profile.displayName}>
         <summary>Profile and daily calorie target</summary>
         <form className="entry" onSubmit={(event) => submit(event, async (data) => {
           const target = String(data.get("dailyKcal"));
-          const saved = await write(api + "/profile", {
+          const saved = await write(api + "/profile?" + new URLSearchParams({ date }), {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ displayName: data.get("displayName"), timeZone: data.get("timeZone"),
@@ -220,8 +222,8 @@ function Dashboard({ onSignInRequired }) {
           {invite && <label>Invitation code (expires in 24 hours)<input value={invite} readOnly /></label>}
         </div>}
       </details>}
-      {goals && <NutritionSettings goals={goals} busy={busy} onSave={(values) => run(async () => {
-        const saved = await write(api + "/goals", {
+      {goals && <NutritionSettings key={date + JSON.stringify(goals)} goals={goals} busy={busy} onSave={(values) => run(async () => {
+        const saved = await write(api + "/goals?" + new URLSearchParams({ date }), {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(values),

@@ -54,11 +54,18 @@ class AccountController {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("version", 1);
         data.put("account", owner);
-        data.put("profile", profile(principal));
+        data.put("profile", profile(principal, null));
         data.put("nutritionGoals", database.sql("""
             SELECT maintenance_kcal, height_cm, age, equation, activity_factor, protein_target_g, fat_target_g, component_mode
-            FROM nutrition_goals WHERE owner = :owner
+            FROM nutrition_goal_history WHERE owner = :owner AND effective_date <= CURRENT_DATE ORDER BY effective_date DESC LIMIT 1
             """).param("owner", owner).query().listOfRows().stream().findFirst().orElse(null));
+        data.put("calorieTargetHistory", database.sql("SELECT effective_date,daily_kcal FROM calorie_target_history WHERE owner=:owner ORDER BY effective_date")
+            .param("owner", owner).query().listOfRows());
+        data.put("nutritionGoalHistory", database.sql("""
+            SELECT effective_date, maintenance_kcal, height_cm, age, equation, activity_factor,
+                protein_target_g, fat_target_g, component_mode
+            FROM nutrition_goal_history WHERE owner=:owner ORDER BY effective_date
+            """).param("owner", owner).query().listOfRows());
         data.put("meals", database.sql("""
             SELECT id, meal_date, name, kcal, protein_g, carbs_g, fat_g, source_kind, source_ref, portion_grams FROM meals
             WHERE owner = :owner ORDER BY meal_date, created_at, id
@@ -94,15 +101,17 @@ class AccountController {
     }
 
     @GetMapping("/profile")
-    Profile profile(Principal principal) {
+    Profile profile(Principal principal, @RequestParam(required=false) java.time.LocalDate date) {
+        var effective = date == null ? java.time.LocalDate.now() : date;
         return database.sql("""
-            SELECT display_name, time_zone, daily_kcal FROM pilot_profiles WHERE owner = :owner
-            """).param("owner", principal.getName()).query(Profile.class).optional()
+            SELECT display_name, time_zone, (SELECT daily_kcal FROM calorie_target_history WHERE owner=:owner AND effective_date<=:date ORDER BY effective_date DESC LIMIT 1) AS daily_kcal FROM pilot_profiles WHERE owner = :owner
+            """).param("owner", principal.getName()).param("date", effective).query(Profile.class).optional()
             .orElse(new Profile("", "UTC", null));
     }
 
     @PutMapping("/profile")
-    Profile saveProfile(Principal principal, @Valid @RequestBody Profile input) {
+    @Transactional
+    Profile saveProfile(Principal principal, @Valid @RequestBody Profile input, @RequestParam(required=false) java.time.LocalDate date) {
         if (!ZoneId.getAvailableZoneIds().contains(input.timeZone())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid time zone");
         }
@@ -112,7 +121,12 @@ class AccountController {
                 time_zone = excluded.time_zone, daily_kcal = excluded.daily_kcal
             """).param("owner", principal.getName()).param("name", input.displayName().strip())
             .param("zone", input.timeZone()).param("target", input.dailyKcal()).update();
-        return profile(principal);
+        database.sql("""
+            INSERT INTO calorie_target_history VALUES (:owner,:date,:target)
+            ON CONFLICT(owner,effective_date) DO UPDATE SET daily_kcal=excluded.daily_kcal
+            """).param("owner", principal.getName()).param("date", date == null ? java.time.LocalDate.of(1,1,1) : date)
+            .param("target", input.dailyKcal(), java.sql.Types.INTEGER).update();
+        return profile(principal, date);
     }
 
     static String hash(String value) {

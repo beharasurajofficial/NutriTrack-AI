@@ -181,10 +181,15 @@ def check_accounts(operator_login):
     headers = {**csrf(), "Content-Type": "application/json"}
     assert request("/api/v1/profile", "PUT", json.dumps(profile).encode(), headers=headers) == profile
     assert request("/api/v1/profile") == profile
+    dated_profile = {**profile, "dailyKcal": 2200}
+    assert request("/api/v1/profile?date=2026-12-13", "PUT", json.dumps(dated_profile).encode(), headers=headers) == dated_profile
+    assert request("/api/v1/profile?date=2026-12-12") == profile
+    assert request("/api/v1/profile?date=2026-12-13") == dated_profile
+    request("/api/v1/profile?date=2026-12-13", "PUT", json.dumps(profile).encode(), headers=headers)
     exported = request("/api/v1/account/export")
     assert exported["account"] == email and exported["profile"] == profile
     assert exported["meals"] == []
-    assert set(exported) == {"version", "account", "profile", "nutritionGoals", "meals", "workouts", "weights", "activity"}
+    assert set(exported) == {"version", "account", "profile", "nutritionGoals", "nutritionGoalHistory", "calorieTargetHistory", "meals", "workouts", "weights", "activity"}
     new_password = uuid.uuid4().hex
     request("/api/v1/account/password", "POST", json.dumps({"currentPassword": "wrong-password", "newPassword": new_password}).encode(), 400, headers)
     request("/api/v1/account/password", "POST", json.dumps({"currentPassword": password, "newPassword": new_password}).encode(), 204, headers)
@@ -253,6 +258,11 @@ def check_nutrition():
     assert request(path)["day"]["incomplete"] == 0
     request(MEALS + "/" + meal["id"], "DELETE", expected=204, headers=csrf())
     request("/api/v1/weights/" + weight["id"], "DELETE", expected=204, headers=csrf())
+    next_day = "2026-12-13"
+    request("/api/v1/goals?date=" + next_day, "PUT", json.dumps({"maintenanceKcal": 2100}).encode(), headers=headers)
+    assert request("/api/v1/goals?date=" + DAY)["heightCm"] == 175
+    assert request("/api/v1/goals?date=" + next_day)["maintenanceKcal"] == 2100
+    request("/api/v1/goals?date=" + next_day, "PUT", b"{}", headers=headers)
     request("/api/v1/goals", "PUT", b"{}", headers=headers)
 
 

@@ -236,7 +236,7 @@ class AuthenticationController {
                     .param("owner",owner).query(String.class).list()) media.delete(key);
         }
         for (String table : List.of("analysis_jobs", "auth_sessions", "capture_sessions", "analysis_usage", "activity_logs",
-                "nutrition_goals", "meals", "weight_logs", "workouts", "pilot_profiles")) {
+                "calorie_target_history", "nutrition_goal_history", "nutrition_goals", "meals", "weight_logs", "workouts", "pilot_profiles")) {
             db.sql("DELETE FROM " + table + " WHERE owner=:owner").param("owner", owner).update();
         }
         db.sql("DELETE FROM pilot_accounts WHERE email=:owner").param("owner", owner).update();
