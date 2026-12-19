@@ -4,6 +4,9 @@ import { create, request, write } from "./api";
 import { BarcodeLookup, VoiceDescription } from "./CaptureTools";
 import { NutritionAssistant, NutritionSettings, NutritionSummary } from "./Nutrition";
 import { RemoteCapture } from "./RemoteCapture";
+import { FoodCatalog } from "./FoodCatalog";
+import { ActivityLog } from "./ActivityLog";
+import { History } from "./History";
 
 const api = "/api/v1";
 const localTime = new Date();
@@ -22,6 +25,7 @@ function Dashboard({ onSignInRequired }) {
   const [kcal, setKcal] = useState("");
   const [macros, setMacros] = useState({});
   const [editingMeal, setEditingMeal] = useState(null);
+  const [provenance, setProvenance] = useState({});
   const [captureType, setCaptureType] = useState("file");
   const [description, setDescription] = useState("");
   const [account, setAccount] = useState(null);
@@ -52,11 +56,11 @@ function Dashboard({ onSignInRequired }) {
     if (!date) return;
     const controller = new AbortController();
     const suffix = "?" + new URLSearchParams({ date });
-    Promise.all(["meals", "workouts", "weights", "weights/trend", "dashboard"].map((type) =>
+    Promise.all(["meals", "workouts", "weights", "weights/trend", "dashboard", "activity"].map((type) =>
       request(api + "/" + type + suffix, { signal: controller.signal })
-    )).then(([meals, workouts, weights, weightTrend, nutrition]) => {
+    )).then(([meals, workouts, weights, weightTrend, nutrition, activity]) => {
       if (controller.signal.aborted) return;
-      setLogs({ date, meals, workouts, weights, weightTrend, nutrition });
+      setLogs({ date, meals, workouts, weights, weightTrend, nutrition, activity });
     }).catch((failure) => {
       if (controller.signal.aborted) return;
       if (failure.status === 401) {
@@ -114,6 +118,8 @@ function Dashboard({ onSignInRequired }) {
     setName(result.name);
     setKcal(result.kcal ?? "");
     setMacros(Object.fromEntries(macroFields.map(([key]) => [key, result[key] ?? ""])));
+    setProvenance({ sourceKind: result.sourceKind ?? result.source ?? "manual",
+      sourceRef: result.sourceRef, portionGrams: result.portionGrams });
   }
 
   function clearMealForm() {
@@ -129,7 +135,7 @@ function Dashboard({ onSignInRequired }) {
 
   async function submitMeal() {
     if (!name.trim()) throw new Error("Enter a food name.");
-    const values = { name, kcal: Number(kcal) };
+    const values = { name, kcal: Number(kcal), ...provenance };
     for (const [key] of macroFields) {
       values[key] = macros[key] == null || macros[key] === "" ? null : Number(macros[key]);
     }
@@ -219,10 +225,12 @@ function Dashboard({ onSignInRequired }) {
             <button className="secondary" disabled={busy}>Estimate meal</button>
           </form>
           <BarcodeLookup disabled={busy} onDraft={useDraft} onSessionExpired={onSignInRequired} />
+          <FoodCatalog disabled={busy} onDraft={useDraft} onSessionExpired={onSignInRequired} />
           <RemoteCapture disabled={busy} onDraft={useDraft} onSessionExpired={onSignInRequired} />
           {draft && <p className="notice" role="status">{{
             mock: "Demo draft. Enter your own calorie estimate.",
             barcode: "Packaged food draft.",
+            catalog: "Catalog nutrition draft.",
             bedrock: "AI estimate. Check the food and portion before saving.",
           }[draft.source]} {draft.notes}</p>}
           {draft?.source === "bedrock" && <div className="entry">
@@ -252,15 +260,24 @@ function Dashboard({ onSignInRequired }) {
           <form onSubmit={(event) => submit(event, async (data, form) => {
             const activity = String(data.get("activity")).trim();
             if (!activity) throw new Error("Enter an activity name.");
-            await save("workouts", { activity, minutes: Number(data.get("minutes")) });
+            await save("workouts", { activity, minutes: Number(data.get("minutes")),
+              sets: data.get("sets") ? Number(data.get("sets")) : null,
+              reps: data.get("reps") ? Number(data.get("reps")) : null,
+              loadKg: data.get("loadKg") ? Number(data.get("loadKg")) : null });
             form.reset();
           })}>
             <label>Activity<input name="activity" required maxLength={100} /></label>
             <label>Duration (minutes)<input name="minutes" required type="number" min="1" max="1440" /></label>
+            <label>Sets (optional)<input name="sets" type="number" min="1" max="200" /></label>
+            <label>Repetitions per set (optional)<input name="reps" type="number" min="1" max="1000" /></label>
+            <label>Load (kg, optional)<input name="loadKg" type="number" min="0" max="99999.99" step="0.01" /></label>
             <button disabled={busy || !date}>Log workout</button>
           </form>
           <LogList records={displayed?.workouts} kind="workouts" busy={busy} remove={remove}
-            describe={(workout) => workout.activity + " · " + workout.minutes + " min"} />
+            describe={(workout) => workout.activity + " · " + workout.minutes + " min" +
+              (workout.sets != null ? " · " + workout.sets + " sets" : "") +
+              (workout.reps != null ? " · " + workout.reps + " reps" : "") +
+              (workout.loadKg != null ? " · " + workout.loadKg + " kg" : "")} />
           <form className="entry" onSubmit={(event) => submit(event, async (data, form) => {
             await save("weights", { kg: Number(data.get("kg")) });
             form.reset();
@@ -271,8 +288,11 @@ function Dashboard({ onSignInRequired }) {
           <LogList records={displayed?.weights} kind="weights" busy={busy} remove={remove}
             describe={(weight) => weight.kg + " kg"} />
           <WeightTrend points={displayed?.weightTrend} />
+          <ActivityLog records={displayed?.activity} disabled={busy || !date}
+            onSave={values => run(() => save("activity", values))} onRemove={id => remove("activity", id)} />
         </section>
       </div>
+      <History key={date} selectedDate={date} disabled={busy || !date} onSessionExpired={onSignInRequired} />
   </>;
 }
 

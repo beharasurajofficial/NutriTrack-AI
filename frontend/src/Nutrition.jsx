@@ -5,15 +5,16 @@ const display = (value) => value == null ? "—" : new Intl.NumberFormat().forma
 const optionalNumber = (data, field) => data.get(field) ? Number(data.get(field)) : null;
 
 export function NutritionSettings({ goals, busy, onSave }) {
-  const [mode, setMode] = useState(goals.equation ? "estimate" : goals.maintenanceKcal ? "manual" : "none");
+  const [mode, setMode] = useState(goals.componentMode ? "component" : goals.equation ? "estimate" : goals.maintenanceKcal ? "manual" : "none");
 
   function settings(data) {
     return {
       maintenanceKcal: mode === "manual" ? optionalNumber(data, "maintenanceKcal") : null,
-      heightCm: mode === "estimate" ? optionalNumber(data, "heightCm") : null,
-      age: mode === "estimate" ? optionalNumber(data, "age") : null,
-      equation: mode === "estimate" ? data.get("equation") : null,
-      activityFactor: mode === "estimate" ? optionalNumber(data, "activityFactor") : null,
+      heightCm: ["estimate", "component"].includes(mode) ? optionalNumber(data, "heightCm") : null,
+      age: ["estimate", "component"].includes(mode) ? optionalNumber(data, "age") : null,
+      equation: ["estimate", "component"].includes(mode) ? data.get("equation") : null,
+      activityFactor: mode === "estimate" ? optionalNumber(data, "activityFactor") : mode === "component" ? 1.2 : null,
+      componentMode: mode === "component",
       proteinTargetG: optionalNumber(data, "proteinTargetG"),
       fatTargetG: optionalNumber(data, "fatTargetG"),
     };
@@ -32,23 +33,25 @@ export function NutritionSettings({ goals, busy, onSave }) {
       <label>Daily expenditure method<select value={mode} onChange={(event) => setMode(event.target.value)}>
         <option value="none">Off</option><option value="manual">Enter maintenance calories</option>
         <option value="estimate">Estimate from adult profile and activity level</option>
+        <option value="component">Estimate from recorded activity intervals</option>
       </select></label>
       {mode === "manual" && <label>Maintenance (kcal/day)<input type="number" name="maintenanceKcal" min="1"
         max="10000" required defaultValue={goals.maintenanceKcal ?? ""} /></label>}
-      {mode === "estimate" && <>
+      {["estimate", "component"].includes(mode) && <>
         <p>The Mifflin–St Jeor estimate uses your latest logged weight on or before the selected date.
-          Use the activity level for your usual day, including exercise.</p>
+          {mode === "estimate" ? " Use your usual activity level, including exercise." :
+            " Recorded intervals replace resting calories. Unlogged time is rest; steps and separate workout logs are excluded. Digestion is estimated from logged intake."}</p>
         <label>Age (19–78)<input type="number" name="age" min="19" max="78" required defaultValue={goals.age ?? ""} /></label>
         <label>Height (cm)<input type="number" name="heightCm" min="100" max="250" required
           defaultValue={goals.heightCm ?? ""} /></label>
         <label>Equation setting<select name="equation" required defaultValue={goals.equation ?? ""}>
           <option value="">Choose</option><option value="FEMALE">Female equation</option><option value="MALE">Male equation</option>
         </select></label>
-        <label>Usual activity level<select name="activityFactor" defaultValue={goals.activityFactor ?? 1.2}>
+        {mode === "estimate" && <label>Usual activity level<select name="activityFactor" defaultValue={goals.activityFactor ?? 1.2}>
           <option value="1.2">Mostly seated</option><option value="1.38">Light activity</option>
           <option value="1.55">Moderate activity</option><option value="1.73">Very active</option>
           <option value="1.9">Extremely active</option>
-        </select></label>
+        </select></label>}
       </>}
       <button disabled={busy}>Save nutrition settings</button>
     </form>
