@@ -1,6 +1,7 @@
 package ai.nutritrack;
 
 import jakarta.validation.Valid;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.validation.constraints.*;
 import java.math.BigDecimal;
 import java.security.Principal;
@@ -24,7 +25,7 @@ class FitnessController {
     @GetMapping("/workouts")
     List<Workout> workouts(Principal principal, @RequestParam LocalDate date) {
         return database.sql("""
-            SELECT id, log_date AS date, activity, minutes FROM workouts
+            SELECT id, log_date AS date, activity, minutes, sets, reps, load_kg FROM workouts
             WHERE owner = :owner AND log_date = :date ORDER BY created_at, id
             """).param("owner", principal.getName()).param("date", date).query(Workout.class).list();
     }
@@ -32,14 +33,18 @@ class FitnessController {
     @PostMapping("/workouts")
     Workout addWorkout(Principal principal, @Valid @RequestBody Workout workout) {
         return database.sql("""
-            INSERT INTO workouts (owner, id, log_date, activity, minutes)
-            VALUES (:owner, :id, :date, :activity, :minutes)
+            INSERT INTO workouts (owner, id, log_date, activity, minutes, sets, reps, load_kg)
+            VALUES (:owner, :id, :date, :activity, :minutes, :sets, :reps, :load)
             ON CONFLICT (owner, id) DO UPDATE SET id = workouts.id
             WHERE workouts.log_date = excluded.log_date AND workouts.activity = excluded.activity
               AND workouts.minutes = excluded.minutes
-            RETURNING id, log_date AS date, activity, minutes
+              AND workouts.sets IS NOT DISTINCT FROM excluded.sets AND workouts.reps IS NOT DISTINCT FROM excluded.reps
+              AND workouts.load_kg IS NOT DISTINCT FROM excluded.load_kg
+            RETURNING id, log_date AS date, activity, minutes, sets, reps, load_kg
             """).param("owner", principal.getName()).param("id", workout.id()).param("date", workout.date())
             .param("activity", workout.activity().strip()).param("minutes", workout.minutes())
+            .param("sets", workout.sets(), java.sql.Types.INTEGER).param("reps", workout.reps(), java.sql.Types.INTEGER)
+            .param("load", workout.loadKg(), java.sql.Types.NUMERIC)
             .query(Workout.class).optional()
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT));
     }
@@ -95,8 +100,10 @@ class FitnessController {
         }
     }
 
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     record Workout(@NotNull UUID id, @NotNull LocalDate date, @NotBlank @Size(max = 100) String activity,
-                   @NotNull @Min(1) @Max(1440) Integer minutes) {}
+                   @NotNull @Min(1) @Max(1440) Integer minutes, @Min(1) @Max(200) Integer sets,
+                   @Min(1) @Max(1000) Integer reps, @DecimalMin("0") @Digits(integer=5,fraction=2) BigDecimal loadKg) {}
 
     record Weight(@NotNull UUID id, @NotNull LocalDate date,
                   @NotNull @DecimalMin("0.01") @DecimalMax("999") @Digits(integer = 3, fraction = 2) BigDecimal kg) {}

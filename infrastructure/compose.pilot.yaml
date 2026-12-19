@@ -29,6 +29,7 @@ services:
       PILOT_SECURE_COOKIE: "true"
       AI_SERVICE_URL: ${AI_SERVICE_URL:-http://ai-service:8000}
       PILOT_AI_DAILY_LIMIT: ${PILOT_AI_DAILY_LIMIT:-10}
+      PILOT_USDA_API_KEY: ${PILOT_USDA_API_KEY:-}
     secrets:
       - source: postgres_password
         target: spring.datasource.password

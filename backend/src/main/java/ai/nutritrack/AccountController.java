@@ -59,20 +59,24 @@ class AccountController {
         data.put("account", owner);
         data.put("profile", profile(principal));
         data.put("nutritionGoals", database.sql("""
-            SELECT maintenance_kcal, height_cm, age, equation, activity_factor, protein_target_g, fat_target_g
+            SELECT maintenance_kcal, height_cm, age, equation, activity_factor, protein_target_g, fat_target_g, component_mode
             FROM nutrition_goals WHERE owner = :owner
             """).param("owner", owner).query().listOfRows().stream().findFirst().orElse(null));
         data.put("meals", database.sql("""
-            SELECT id, meal_date, name, kcal, protein_g, carbs_g, fat_g FROM meals
+            SELECT id, meal_date, name, kcal, protein_g, carbs_g, fat_g, source_kind, source_ref, portion_grams FROM meals
             WHERE owner = :owner ORDER BY meal_date, created_at, id
             """).param("owner", owner).query().listOfRows());
         data.put("workouts", database.sql("""
-            SELECT id, log_date, activity, minutes FROM workouts
+            SELECT id, log_date, activity, minutes, sets, reps, load_kg FROM workouts
             WHERE owner = :owner ORDER BY log_date, created_at, id
             """).param("owner", owner).query().listOfRows());
         data.put("weights", database.sql("""
             SELECT id, log_date, kg FROM weight_logs
             WHERE owner = :owner ORDER BY log_date, created_at, id
+            """).param("owner", owner).query().listOfRows());
+        data.put("activity", database.sql("""
+            SELECT id, log_date, kind, start_minute, duration_minutes, met, steps FROM activity_logs
+            WHERE owner = :owner ORDER BY log_date, start_minute, id
             """).param("owner", owner).query().listOfRows());
         return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION,
             "attachment; filename=\"nutritrack-export.json\"").body(data);

@@ -27,10 +27,10 @@ class NutritionController {
     @GetMapping("/goals")
     Goals goals(Principal principal) {
         return database.sql("""
-            SELECT maintenance_kcal, height_cm, age, equation, activity_factor, protein_target_g, fat_target_g
+            SELECT maintenance_kcal, height_cm, age, equation, activity_factor, protein_target_g, fat_target_g, component_mode
             FROM nutrition_goals WHERE owner = :owner
             """).param("owner", principal.getName()).query(Goals.class).optional()
-            .orElse(new Goals(null, null, null, null, null, null, null));
+            .orElse(new Goals(null, null, null, null, null, null, null, false));
     }
 
     @PutMapping("/goals")
@@ -40,16 +40,17 @@ class NutritionController {
         }
         database.sql("""
             INSERT INTO nutrition_goals (owner, maintenance_kcal, height_cm, age, equation, activity_factor,
-                protein_target_g, fat_target_g)
-            VALUES (:owner, :maintenance, :height, :age, :equation, :factor, :protein, :fat)
+                protein_target_g, fat_target_g, component_mode)
+            VALUES (:owner, :maintenance, :height, :age, :equation, :factor, :protein, :fat, :component)
             ON CONFLICT (owner) DO UPDATE SET maintenance_kcal = excluded.maintenance_kcal,
                 height_cm = excluded.height_cm, age = excluded.age, equation = excluded.equation,
                 activity_factor = excluded.activity_factor, protein_target_g = excluded.protein_target_g,
-                fat_target_g = excluded.fat_target_g
+                fat_target_g = excluded.fat_target_g, component_mode = excluded.component_mode
             """).param("owner", principal.getName()).param("maintenance", input.maintenanceKcal(), Types.INTEGER)
             .param("height", input.heightCm(), Types.INTEGER).param("age", input.age(), Types.INTEGER)
             .param("equation", input.equation(), Types.VARCHAR).param("factor", input.activityFactor(), Types.NUMERIC)
-            .param("protein", input.proteinTargetG(), Types.INTEGER).param("fat", input.fatTargetG(), Types.INTEGER).update();
+            .param("protein", input.proteinTargetG(), Types.INTEGER).param("fat", input.fatTargetG(), Types.INTEGER)
+            .param("component", Boolean.TRUE.equals(input.componentMode())).update();
         return input;
     }
 
@@ -70,14 +71,14 @@ class NutritionController {
         Integer target = database.sql("SELECT daily_kcal FROM pilot_profiles WHERE owner = :owner AND daily_kcal IS NOT NULL")
             .param("owner", owner).query(Integer.class).optional().orElse(null);
         BigDecimal remaining = target == null ? null : BigDecimal.valueOf(target).subtract(day.kcal());
-        BigDecimal expenditure = estimateExpenditure(goals, owner, date);
+        BigDecimal expenditure = estimateExpenditure(goals, owner, date, day.kcal());
         BigDecimal balance = expenditure == null || day.meals() == 0 ? null : day.kcal().subtract(expenditure);
         BigDecimal carbTarget = carbTarget(goals, target);
         return new Dashboard(day, target, remaining, expenditure, balance, goals.proteinTargetG(),
             carbTarget, goals.fatTargetG(), history);
     }
 
-    private BigDecimal estimateExpenditure(Goals goals, String owner, LocalDate date) {
+    private BigDecimal estimateExpenditure(Goals goals, String owner, LocalDate date, BigDecimal intake) {
         if (goals.maintenanceKcal() != null) {
             return BigDecimal.valueOf(goals.maintenanceKcal());
         }
@@ -93,8 +94,26 @@ class NutritionController {
             BigDecimal resting = kg.multiply(BigDecimal.TEN)
                 .add(BigDecimal.valueOf(goals.heightCm()).multiply(new BigDecimal("6.25")))
                 .add(BigDecimal.valueOf(adjustment - 5L * goals.age()));
-            return resting.signum() > 0
-                ? resting.multiply(goals.activityFactor()).setScale(0, RoundingMode.HALF_UP) : null;
+            if (resting.signum() <= 0) return null;
+            if (Boolean.TRUE.equals(goals.componentMode())) {
+                BigDecimal baseline = resting.divide(BigDecimal.valueOf(1440), 12, RoundingMode.HALF_UP);
+                var intervals = database.sql("""
+                    SELECT kind, duration_minutes, met FROM activity_logs
+                    WHERE owner = :owner AND log_date = :date AND kind <> 'STEPS'
+                    """).param("owner", owner).param("date", date).query(Interval.class).list();
+                BigDecimal total = resting.add(intake.multiply(new BigDecimal("0.10")));
+                for (Interval interval : intervals) {
+                    BigDecimal minutes = BigDecimal.valueOf(interval.durationMinutes());
+                    BigDecimal rest = baseline.multiply(minutes);
+                    BigDecimal gross = interval.kind().equals("SLEEP")
+                        ? rest.multiply(new BigDecimal("0.95"))
+                        : interval.met().multiply(new BigDecimal("3.5")).multiply(kg)
+                            .multiply(minutes).divide(BigDecimal.valueOf(200));
+                    total = total.add(gross.subtract(rest));
+                }
+                return total.setScale(0, RoundingMode.HALF_UP);
+            }
+            return resting.multiply(goals.activityFactor()).setScale(0, RoundingMode.HALF_UP);
         }).orElse(null);
     }
 
@@ -109,18 +128,21 @@ class NutritionController {
     record Goals(@Min(1) @Max(10000) Integer maintenanceKcal, @Min(100) @Max(250) Integer heightCm,
                  @Min(19) @Max(78) Integer age, @Pattern(regexp = "MALE|FEMALE") String equation,
                  @DecimalMin("1.20") @DecimalMax("1.90") @Digits(integer = 1, fraction = 2) BigDecimal activityFactor,
-                 @Min(0) @Max(1000) Integer proteinTargetG, @Min(0) @Max(1000) Integer fatTargetG) {
+                 @Min(0) @Max(1000) Integer proteinTargetG, @Min(0) @Max(1000) Integer fatTargetG,
+                 Boolean componentMode) {
         private static final List<BigDecimal> FACTORS = List.of("1.20", "1.38", "1.55", "1.73", "1.90")
             .stream().map(BigDecimal::new).toList();
 
         boolean validMode() {
             if (heightCm == null && age == null && equation == null && activityFactor == null) {
-                return true;
+                return !Boolean.TRUE.equals(componentMode);
             }
             return maintenanceKcal == null && heightCm != null && age != null && equation != null
                 && activityFactor != null && FACTORS.stream().anyMatch(factor -> factor.compareTo(activityFactor) == 0);
         }
     }
+
+    record Interval(String kind, int durationMinutes, BigDecimal met) {}
 
     record DayTotal(LocalDate date, long meals, BigDecimal kcal, BigDecimal proteinG,
                     BigDecimal carbsG, BigDecimal fatG, long incomplete) {}
