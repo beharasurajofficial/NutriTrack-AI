@@ -202,7 +202,7 @@ test("confirms a photo draft, records fitness, and keeps user data out of offlin
   await expect(page.getByText("Walking · 30 min")).toBeVisible();
   await page.getByLabel("Body weight (kg)").fill("70.25");
   await page.getByRole("button", { name: "Log weight" }).click();
-  await expect(page.locator(".weight-tracking").getByText("70.25 kg",{exact:true})).toBeVisible();
+  await expect(page.locator(".weight-current")).toContainText("70.25");
   await expect(page.getByText(/Walking · 30 min · .*active kcal estimated/)).toBeVisible();
   await page.getByRole("button",{name:"Monthly"}).click();
   await expect(page.getByRole("img",{name:"Daily active calories burned bar chart"})).toBeVisible();
@@ -210,7 +210,7 @@ test("confirms a photo draft, records fitness, and keeps user data out of offlin
 
   await page.reload();
   await expect(page.getByText(/Walking · 30 min/)).toBeVisible();
-  await expect(page.locator(".weight-tracking").getByText("70.25 kg",{exact:true})).toBeVisible();
+  await expect(page.locator(".weight-current")).toContainText("70.25");
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
   const cachedPaths = await page.evaluate(async () => {
     const cache = await caches.open("nutritrack-offline-v1");

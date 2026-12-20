@@ -50,8 +50,8 @@ final class AuthFilter extends OncePerRequestFilter {
         String path = request.getServletPath();
         if ("POST".equals(request.getMethod()) && (path.equals("/login") || path.startsWith("/api/v1/auth/")
                 || path.equals("/api/v1/capture-sessions") || path.startsWith("/api/v1/capture/") || path.startsWith("/api/v1/account")
-                || path.equals("/api/v1/analyses"))) {
-            boolean allowed = allow(db, path + "|" + clientAddress(request), path.equals("/api/v1/auth/register") ? 20 : 120);
+                || path.equals("/api/v1/analyses") || path.equals("/api/v1/profile/avatar"))) {
+            boolean allowed = allow(db, path + "|" + clientAddress(request), (path.equals("/api/v1/auth/register") || path.equals("/api/v1/profile/avatar")) ? 20 : 120);
             if (allowed && path.equals("/login")) {
                 String user = Objects.toString(request.getParameter("username"), "").strip().toLowerCase(Locale.ROOT);
                 allowed = allow(db, "login|" + user, 12);
