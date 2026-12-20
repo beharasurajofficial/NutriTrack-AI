@@ -11,7 +11,8 @@ import type { ActivityRecord } from "./ActivityLog";
 import type { Goals, Dashboard as NutritionDashboard } from "./Nutrition";
 import type { MealDraft, MealRecord, MealItem, MacroKey, Provenance } from "./mealTypes";
 type Profile = {displayName: string; timeZone: string; dailyKcal: number | null};
-type Workout = {id: string; activity: string; minutes: number; sets?: number; reps?: number; loadKg?: number};
+type Exercise = {name: string; sets?: number | string; reps?: number | string; loadKg?: number | string};
+type Workout = {id: string; activity: string; minutes: number; sets?: number; reps?: number; loadKg?: number; startTime?: string; met?: number; netKcalEstimate?: number; exercises?: Exercise[]};
 type Weight = {id: string; date: string; kg: number};
 type Logs = {date: string; meals: MealRecord[]; workouts: Workout[]; weights: Weight[]; weightTrend: Weight[]; nutrition: NutritionDashboard; activity: ActivityRecord[]};
 type Job = {id: string; state: string; draft?: MealDraft; photoAvailable: boolean};
@@ -30,6 +31,7 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<MealDraft | null>(null);
   const [items, setItems] = useState<MealItem[]>([]);
+  const [exercises, setExercises] = useState<Exercise[]>([]);
   const [photoJob, setPhotoJob] = useState<string | null>(null);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [name, setName] = useState("");
@@ -379,7 +381,11 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
             await save("workouts", { activity, minutes: Number(data.get("minutes")),
               sets: data.get("sets") ? Number(data.get("sets")) : null,
               reps: data.get("reps") ? Number(data.get("reps")) : null,
-              loadKg: data.get("loadKg") ? Number(data.get("loadKg")) : null });
+              loadKg: data.get("loadKg") ? Number(data.get("loadKg")) : null,
+              startTime: data.get("startTime") || null, met: data.get("met") ? Number(data.get("met")) : null,
+              exercises: exercises.length ? exercises.map(exercise => ({name:exercise.name, sets:exercise.sets ? Number(exercise.sets):null,
+                reps:exercise.reps ? Number(exercise.reps):null, loadKg:exercise.loadKg !== "" && exercise.loadKg != null ? Number(exercise.loadKg):null})) : null });
+            setExercises([]);
             form.reset();
           })}>
             <label>Activity<input name="activity" required maxLength={100} /></label>
@@ -387,13 +393,30 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
             <label>Sets (optional)<input name="sets" type="number" min="1" max="200" /></label>
             <label>Repetitions per set (optional)<input name="reps" type="number" min="1" max="1000" /></label>
             <label>Load (kg, optional)<input name="loadKg" type="number" min="0" max="99999.99" step="0.01" /></label>
+            <label>Workout start time (optional)<input name="startTime" type="time" /></label>
+            <label>Workout intensity (MET, optional)<input name="met" type="number" min="1" max="25" step="0.01" /></label>
+            <details className="entry" open={exercises.length > 0}>
+              <summary>Exercise details</summary>
+              {exercises.map((exercise,index) => <fieldset key={index}>
+                <legend>Exercise {index + 1}</legend>
+                <label>Exercise name<input required maxLength={100} value={exercise.name}
+                  onChange={event => setExercises(exercises.map((item,i) => i===index ? {...item,name:event.target.value}:item))} /></label>
+                {([["sets","Exercise sets",1,200,"1"],["reps","Exercise repetitions",1,1000,"1"],["loadKg","Exercise load (kg)",0,99999.99,"0.01"]] as const).map(([key,label,min,max,step]) =>
+                  <label key={key}>{label}<input type="number" min={min} max={max} step={step} value={exercise[key] ?? ""}
+                    onChange={event=>setExercises(exercises.map((item,i)=>i===index?{...item,[key]:event.target.value}:item))} /></label>)}
+                <button type="button" className="secondary" onClick={() => setExercises(exercises.filter((_,i)=>i!==index))}>Remove exercise</button>
+              </fieldset>)}
+              <button type="button" className="secondary" disabled={busy || exercises.length >=30} onClick={() => setExercises([...exercises,{name:""}])}>Add exercise</button>
+            </details>
             <button disabled={busy || !date}>Log workout</button>
           </form>
           <LogList records={displayed?.workouts} kind="workouts" busy={busy} remove={remove}
             describe={(workout) => workout.activity + " · " + workout.minutes + " min" +
               (workout.sets != null ? " · " + workout.sets + " sets" : "") +
               (workout.reps != null ? " · " + workout.reps + " reps" : "") +
-              (workout.loadKg != null ? " · " + workout.loadKg + " kg" : "")} />
+              (workout.loadKg != null ? " · " + workout.loadKg + " kg" : "") +
+              (workout.exercises?.length ? " · " + workout.exercises.map(exercise => exercise.name).join(", ") : "") +
+              (workout.netKcalEstimate != null ? " · estimated net " + workout.netKcalEstimate + " kcal" : "")} />
           <form className="entry" onSubmit={(event) => submit(event, async (data, form) => {
             await save("weights", { kg: Number(data.get("kg")) });
             form.reset();

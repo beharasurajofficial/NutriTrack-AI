@@ -7,6 +7,8 @@ import java.math.BigDecimal;
 import java.security.Principal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Objects;
+import org.springframework.transaction.annotation.Transactional;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -17,41 +19,81 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/v1")
 class FitnessController {
     private final JdbcClient database;
+    private final NutritionController nutrition;
 
-    FitnessController(JdbcClient database) {
+    FitnessController(JdbcClient database, NutritionController nutrition) {
         this.database = database;
+        this.nutrition = nutrition;
     }
 
     @GetMapping("/workouts")
+    @Transactional(readOnly=true)
     List<Workout> workouts(Principal principal, @RequestParam LocalDate date) {
         return database.sql("""
-            SELECT id, log_date AS date, activity, minutes, sets, reps, load_kg FROM workouts
+            SELECT id, log_date AS date, activity, minutes, sets, reps, load_kg, start_time, met, net_kcal_estimate FROM workouts
             WHERE owner = :owner AND log_date = :date ORDER BY created_at, id
-            """).param("owner", principal.getName()).param("date", date).query(Workout.class).list();
+            """).param("owner", principal.getName()).param("date", date).query(WorkoutRow.class).list().stream().map(row -> withExercises(principal.getName(), row)).toList();
     }
 
     @PostMapping("/workouts")
+    @Transactional
     Workout addWorkout(Principal principal, @Valid @RequestBody Workout workout) {
-        return database.sql("""
-            INSERT INTO workouts (owner, id, log_date, activity, minutes, sets, reps, load_kg)
-            VALUES (:owner, :id, :date, :activity, :minutes, :sets, :reps, :load)
+        String owner = principal.getName();
+        lockWorkout(owner, workout.id());
+        List<Exercise> exercises = workout.exercises() == null ? null : workout.exercises().stream().map(Exercise::canonical).toList();
+        boolean exists = database.sql("SELECT EXISTS(SELECT 1 FROM workouts WHERE owner=:owner AND id=:id)")
+            .param("owner",owner).param("id",workout.id()).query(Boolean.class).single();
+        if (exists && !Objects.equals(exercises(owner,workout.id()),exercises))
+            throw new ResponseStatusException(HttpStatus.CONFLICT);
+        WorkoutRow saved = database.sql("""
+            INSERT INTO workouts (owner, id, log_date, activity, minutes, sets, reps, load_kg, start_time, met, net_kcal_estimate)
+            VALUES (:owner, :id, :date, :activity, :minutes, :sets, :reps, :load,:start,:met,:net)
             ON CONFLICT (owner, id) DO UPDATE SET id = workouts.id
             WHERE workouts.log_date = excluded.log_date AND workouts.activity = excluded.activity
               AND workouts.minutes = excluded.minutes
               AND workouts.sets IS NOT DISTINCT FROM excluded.sets AND workouts.reps IS NOT DISTINCT FROM excluded.reps
               AND workouts.load_kg IS NOT DISTINCT FROM excluded.load_kg
-            RETURNING id, log_date AS date, activity, minutes, sets, reps, load_kg
+                AND workouts.start_time IS NOT DISTINCT FROM excluded.start_time
+                AND workouts.met IS NOT DISTINCT FROM excluded.met
+            RETURNING id, log_date AS date, activity, minutes, sets, reps, load_kg, start_time, met, net_kcal_estimate
             """).param("owner", principal.getName()).param("id", workout.id()).param("date", workout.date())
             .param("activity", workout.activity().strip()).param("minutes", workout.minutes())
             .param("sets", workout.sets(), java.sql.Types.INTEGER).param("reps", workout.reps(), java.sql.Types.INTEGER)
             .param("load", workout.loadKg(), java.sql.Types.NUMERIC)
-            .query(Workout.class).optional()
+            .param("start",workout.startTime(),java.sql.Types.TIME).param("met",workout.met(),java.sql.Types.NUMERIC)
+            .param("net",nutrition.netWorkout(principal,workout.date(),workout.minutes(),workout.met()),java.sql.Types.NUMERIC)
+            .query(WorkoutRow.class).optional()
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT));
+        if (!exists && exercises != null) {
+            for (int i=0;i<exercises.size();i++) {
+                Exercise exercise=exercises.get(i);
+                database.sql("INSERT INTO workout_exercises VALUES (:owner,:id,:position,:name,:sets,:reps,:load)")
+                    .param("owner",owner).param("id",workout.id()).param("position",i).param("name",exercise.name())
+                    .param("sets",exercise.sets(),java.sql.Types.INTEGER).param("reps",exercise.reps(),java.sql.Types.INTEGER)
+                    .param("load",exercise.loadKg(),java.sql.Types.NUMERIC).update();
+            }
+        }
+        return withExercises(owner,saved);
+    }
+
+    private void lockWorkout(String owner,UUID id) {
+        database.sql("SELECT pg_advisory_xact_lock(hashtextextended(:key,0))").param("key","workout|"+owner+"|"+id).query().singleRow();
+    }
+    private List<Exercise> exercises(String owner,UUID id) {
+        List<Exercise> rows=database.sql("SELECT name,sets,reps,load_kg FROM workout_exercises WHERE owner=:owner AND workout_id=:id ORDER BY position")
+            .param("owner",owner).param("id",id).query(Exercise.class).list();
+        return rows.isEmpty()?null:rows.stream().map(Exercise::canonical).toList();
+    }
+    private Workout withExercises(String owner,WorkoutRow row) {
+        return new Workout(row.id(),row.date(),row.activity(),row.minutes(),row.sets(),row.reps(),row.loadKg(),
+            row.startTime(),row.met(),row.netKcalEstimate(),exercises(owner,row.id()));
     }
 
     @DeleteMapping("/workouts/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
     void deleteWorkout(Principal principal, @PathVariable UUID id) {
+        lockWorkout(principal.getName(),id);
         checkDeleted(database.sql("DELETE FROM workouts WHERE owner = :owner AND id = :id")
             .param("owner", principal.getName()).param("id", id).update());
     }
@@ -103,7 +145,21 @@ class FitnessController {
     @JsonInclude(JsonInclude.Include.NON_NULL)
     record Workout(@NotNull UUID id, @NotNull LocalDate date, @NotBlank @Size(max = 100) String activity,
                    @NotNull @Min(1) @Max(1440) Integer minutes, @Min(1) @Max(200) Integer sets,
-                   @Min(1) @Max(1000) Integer reps, @DecimalMin("0") @Digits(integer=5,fraction=2) BigDecimal loadKg) {}
+                   @Min(1) @Max(1000) Integer reps, @DecimalMin("0") @Digits(integer=5,fraction=2) BigDecimal loadKg,
+                   java.time.LocalTime startTime, @DecimalMin("1") @DecimalMax("25") @Digits(integer=2,fraction=2) BigDecimal met,
+                   @com.fasterxml.jackson.annotation.JsonProperty(access=com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY) BigDecimal netKcalEstimate,
+                   @Size(min=1,max=30) List<@NotNull @Valid Exercise> exercises) {}
+
+    record WorkoutRow(UUID id, LocalDate date, String activity, Integer minutes,Integer sets,Integer reps,BigDecimal loadKg,
+                      java.time.LocalTime startTime,BigDecimal met,BigDecimal netKcalEstimate) {}
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    record Exercise(@NotBlank @Size(max=100) String name,@Min(1) @Max(200) Integer sets,
+                    @Min(1) @Max(1000) Integer reps,@DecimalMin("0") @Digits(integer=5,fraction=2) BigDecimal loadKg) {
+        Exercise canonical() {
+            return new Exercise(name.strip(),sets,reps,loadKg==null?null:loadKg.stripTrailingZeros());
+        }
+    }
 
     record Weight(@NotNull UUID id, @NotNull LocalDate date,
                   @NotNull @DecimalMin("0.01") @DecimalMax("999") @Digits(integer = 3, fraction = 2) BigDecimal kg) {}

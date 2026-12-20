@@ -76,9 +76,11 @@ class AccountController {
             FROM meal_items WHERE owner=:owner ORDER BY meal_id,position
             """).param("owner",owner).query().listOfRows());
         data.put("workouts", database.sql("""
-            SELECT id, log_date, activity, minutes, sets, reps, load_kg FROM workouts
+            SELECT id, log_date, activity, minutes, sets, reps, load_kg, start_time, met, net_kcal_estimate FROM workouts
             WHERE owner = :owner ORDER BY log_date, created_at, id
             """).param("owner", owner).query().listOfRows());
+        data.put("workoutExercises", database.sql("SELECT workout_id,position,name,sets,reps,load_kg FROM workout_exercises WHERE owner=:owner ORDER BY workout_id,position")
+            .param("owner",owner).query().listOfRows());
         data.put("weights", database.sql("""
             SELECT id, log_date, kg FROM weight_logs
             WHERE owner = :owner ORDER BY log_date, created_at, id

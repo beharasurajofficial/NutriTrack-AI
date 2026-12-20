@@ -98,10 +98,7 @@ class NutritionController {
             ORDER BY log_date DESC, created_at DESC, id DESC LIMIT 1
             """).param("owner", owner).param("date", date).query(BigDecimal.class).optional();
         return weight.map(kg -> {
-            int adjustment = goals.equation().equals("MALE") ? 5 : -161;
-            BigDecimal resting = kg.multiply(BigDecimal.TEN)
-                .add(BigDecimal.valueOf(goals.heightCm()).multiply(new BigDecimal("6.25")))
-                .add(BigDecimal.valueOf(adjustment - 5L * goals.age()));
+            BigDecimal resting = restingKcal(goals,kg);
             if (resting.signum() <= 0) return null;
             if (Boolean.TRUE.equals(goals.componentMode())) {
                 BigDecimal baseline = resting.divide(BigDecimal.valueOf(1440), 12, RoundingMode.HALF_UP);
@@ -123,6 +120,31 @@ class NutritionController {
             }
             return resting.multiply(goals.activityFactor()).setScale(0, RoundingMode.HALF_UP);
         }).orElse(null);
+    }
+
+    static BigDecimal restingKcal(Goals goals, BigDecimal kg) {
+        int adjustment = goals.equation().equals("MALE") ? 5 : -161;
+        return kg.multiply(BigDecimal.TEN)
+            .add(BigDecimal.valueOf(goals.heightCm()).multiply(new BigDecimal("6.25")))
+            .add(BigDecimal.valueOf(adjustment - 5L * goals.age()));
+    }
+
+    BigDecimal netWorkout(Principal principal, LocalDate date, int minutes, BigDecimal met) {
+        if (met == null) return null;
+        Goals goals = goals(principal,date);
+        if (goals.equation() == null) return null;
+        return database.sql("""
+            SELECT kg FROM weight_logs WHERE owner=:owner AND log_date<=:date
+            ORDER BY log_date DESC,created_at DESC,id DESC LIMIT 1
+            """).param("owner",principal.getName()).param("date",date).query(BigDecimal.class).optional()
+            .map(kg -> {
+                BigDecimal resting=restingKcal(goals,kg);
+                if(resting.signum()<=0) return null;
+                BigDecimal time=BigDecimal.valueOf(minutes);
+                BigDecimal gross=met.multiply(new BigDecimal("3.5")).multiply(kg).multiply(time).divide(BigDecimal.valueOf(200));
+                BigDecimal baseline=resting.multiply(time).divide(BigDecimal.valueOf(1440),12,RoundingMode.HALF_UP);
+                return gross.subtract(baseline).max(BigDecimal.ZERO).setScale(2,RoundingMode.HALF_UP);
+            }).orElse(null);
     }
 
     private static BigDecimal carbTarget(Goals goals, Integer target) {

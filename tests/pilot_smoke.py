@@ -205,7 +205,7 @@ def check_accounts(operator_login):
     exported = request("/api/v1/account/export")
     assert exported["account"] == email and exported["profile"] == profile
     assert exported["meals"] == []
-    assert set(exported) == {"version", "account", "accountId", "profile", "nutritionGoals", "nutritionGoalHistory", "calorieTargetHistory", "meals", "mealItems", "workouts", "weights", "activity"}
+    assert set(exported) == {"version", "account", "accountId", "profile", "nutritionGoals", "nutritionGoalHistory", "calorieTargetHistory", "meals", "mealItems", "workouts", "workoutExercises", "weights", "activity"}
     new_password = uuid.uuid4().hex
     request("/api/v1/account/password", "POST", json.dumps({"currentPassword": "wrong-password", "newPassword": new_password}).encode(), 400, headers)
     request("/api/v1/account/password", "POST", json.dumps({"currentPassword": password, "newPassword": new_password}).encode(), 204, headers)
@@ -254,6 +254,13 @@ def check_nutrition():
     assert summary["expenditureKcal"] == 1982
     assert summary["expenditureSensitivityLowKcal"] == 1784 and summary["expenditureSensitivityHighKcal"] == 2180
     assert summary["balanceKcal"] == -1752
+    workout = {"id": str(uuid.uuid4()), "date": DAY, "activity": "Training", "minutes": 40,
+               "startTime": "10:00:00", "met": 3,
+               "exercises": [{"name": "Squat", "sets": 3, "reps": 10, "loadKg": 20}]}
+    saved = request("/api/v1/workouts", "POST", json.dumps(workout).encode(), headers=headers)
+    assert saved["exercises"] == workout["exercises"] and saved["netKcalEstimate"] > 0
+    assert request("/api/v1/workouts", "POST", json.dumps(workout).encode(), headers=headers) == saved
+    request("/api/v1/workouts/" + workout["id"], "DELETE", expected=204, headers=csrf())
     report = request(f"/api/v1/analytics?start={DAY}&end={DAY}")
     assert report["loggedDays"] == 1 and report["averageLoggedKcal"] == 230
     assert report["weights"][0]["kg"] == 70.25
