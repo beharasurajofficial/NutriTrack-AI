@@ -15,7 +15,7 @@ const messages = {
 
 type CaptureState = keyof typeof messages;
 interface Pair { id: string; url: string }
-interface CaptureStatus { state: CaptureState; draft?: MealDraft }
+interface CaptureStatus { state: CaptureState; draft?: MealDraft; analysisJobId?: string; photoAvailable?: boolean }
 export function RemoteCapture({ disabled, onDraft, onSessionExpired }: {
   disabled: boolean; onDraft: (draft: MealDraft) => void; onSessionExpired: (message: string) => void;
 }) {
@@ -105,7 +105,7 @@ export function RemoteCapture({ disabled, onDraft, onSessionExpired }: {
       } catch (failure) {
         if (!(failure instanceof Error && 'status' in failure && failure.status === 404) || useDraft) throw failure;
       }
-      if (useDraft && status?.draft) onDraft(status.draft);
+      if (useDraft && status?.draft) onDraft({...status.draft, analysisJobId:status.analysisJobId, photoAvailable:status.photoAvailable});
       setPair(null);
       setStatus(null);
     });

@@ -33,7 +33,7 @@ final class AuthFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         String path = request.getServletPath();
         if ("POST".equals(request.getMethod()) && (path.equals("/login") || path.startsWith("/api/v1/auth/")
-                || path.startsWith("/api/v1/capture/") || path.startsWith("/api/v1/account")
+                || path.equals("/api/v1/capture-sessions") || path.startsWith("/api/v1/capture/") || path.startsWith("/api/v1/account")
                 || path.equals("/api/v1/analyses"))) {
             boolean allowed = allow(db, path + "|" + request.getRemoteAddr(), 120);
             if (allowed && path.equals("/login")) {
@@ -50,6 +50,12 @@ final class AuthFilter extends OncePerRequestFilter {
             String owner = tokens.identity(request);
             if (owner == null && path.equals("/api/v1/session") && tokens.hasRefresh(request)) {
                 response.setHeader("X-Refresh", "available");
+            }
+            if (owner != null && "POST".equals(request.getMethod()) && path.equals("/api/v1/capture-sessions")
+                    && !allow(db,"capture-start|" + owner,20)) {
+                response.setHeader("Retry-After","600");
+                response.setStatus(429);
+                return;
             }
             if (owner != null) {
                 SecurityContextHolder.getContext().setAuthentication(

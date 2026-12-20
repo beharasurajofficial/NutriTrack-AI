@@ -20,7 +20,7 @@ import org.springframework.web.server.ResponseStatusException;
 class CaptureController {
     private static final String TOKEN_PATTERN = "[A-Za-z0-9_-]{43}";
     private final JdbcClient database;
-    private final AnalysisController analysis;
+    private final AnalysisJobs jobs;
     private final ObjectMapper json;
     private final SecureRandom random = new SecureRandom();
     private final java.util.concurrent.ExecutorService streams =
@@ -32,9 +32,9 @@ class CaptureController {
         streams.shutdownNow();
     }
 
-    CaptureController(JdbcClient database, AnalysisController analysis, ObjectMapper json) {
+    CaptureController(JdbcClient database, AnalysisJobs jobs, ObjectMapper json) {
         this.database = database;
-        this.analysis = analysis;
+        this.jobs = jobs;
         this.json = json;
     }
 
@@ -48,6 +48,11 @@ class CaptureController {
             UPDATE capture_sessions SET state = 'CANCELLED', token_hash = NULL, grant_hash = NULL
             WHERE owner = :owner AND state IN ('CREATED', 'REDEEMED', 'ANALYZING') AND expires_at > now()
             """).param("owner", owner).update();
+        database.sql("""
+            UPDATE analysis_jobs j SET state='FAILED',error='CANCELLED',photo=NULL,description=NULL
+            FROM capture_sessions c WHERE c.owner=:owner AND c.owner=j.owner AND c.analysis_job_id=j.id
+                AND c.state='CANCELLED' AND j.state='QUEUED'
+            """).param("owner",owner).update();
         UUID id = UUID.randomUUID();
         String token = newToken();
         database.sql("""
@@ -66,22 +71,23 @@ class CaptureController {
     CaptureStatus status(Principal principal, @PathVariable UUID id) {
         return database.sql("""
             SELECT CASE WHEN expires_at <= now() THEN 'EXPIRED' ELSE state END AS state,
-                draft_name, draft_kcal, draft_notes, draft_source, draft_details
+                draft_name, draft_kcal, draft_notes, draft_source, draft_details, analysis_job_id,
+                EXISTS(SELECT 1 FROM analysis_jobs j WHERE j.owner=capture_sessions.owner AND j.id=capture_sessions.analysis_job_id AND j.media_key IS NOT NULL AND j.expires_at>now()) AS photo_available
             FROM capture_sessions WHERE id = :id AND owner = :owner
             """).param("id", id).param("owner", principal.getName()).query((row, index) -> {
                 String state = row.getString("state");
-                if (!state.equals("READY")) return new CaptureStatus(state, null);
+                if (!state.equals("READY")) return new CaptureStatus(state, null, null, false);
                 String details = row.getString("draft_details");
                 if (details != null) {
                     try {
-                        return new CaptureStatus(state, json.readValue(details, AnalysisController.Draft.class));
+                        return new CaptureStatus(state, json.readValue(details, AnalysisController.Draft.class), row.getObject("analysis_job_id",UUID.class), row.getBoolean("photo_available"));
                     } catch (JsonProcessingException exception) {
                         throw new java.sql.SQLException("Invalid stored draft", exception);
                     }
                 }
                 BigDecimal kcal = row.getBigDecimal("draft_kcal");
                 return new CaptureStatus(state, new AnalysisController.Draft(row.getString("draft_name"),
-                    kcal, row.getString("draft_notes"), row.getString("draft_source")));
+                    kcal, row.getString("draft_notes"), row.getString("draft_source")), null,false);
             }).optional().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 
@@ -121,6 +127,7 @@ class CaptureController {
 
     @DeleteMapping("/capture-sessions/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Transactional
     void cancel(Principal principal, @PathVariable UUID id) {
         int changed = database.sql("""
             UPDATE capture_sessions SET state = 'CANCELLED', token_hash = NULL, grant_hash = NULL,
@@ -128,6 +135,8 @@ class CaptureController {
             WHERE id = :id AND owner = :owner
             """).param("id", id).param("owner", principal.getName()).update();
         if (changed == 0) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        database.sql("UPDATE analysis_jobs SET state=\'FAILED\',error=\'CANCELLED\',photo=NULL,description=NULL WHERE owner=:owner AND id=:id AND state=\'QUEUED\'")
+            .param("owner",principal.getName()).param("id",id).update();
     }
 
     @PostMapping("/capture/redeem")
@@ -144,38 +153,18 @@ class CaptureController {
 
     @PostMapping(value = "/capture/upload", consumes = "multipart/form-data")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void upload(@RequestParam String grant, @RequestParam MultipartFile photo) {
+    @Transactional(rollbackFor=java.io.IOException.class)
+    void upload(@RequestParam String grant, @RequestParam MultipartFile photo) throws java.io.IOException {
         if (!grant.matches(TOKEN_PATTERN)) throw expired();
         if (photo.isEmpty()) throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         ClaimedCapture claimed = database.sql("""
             UPDATE capture_sessions SET state = 'ANALYZING', grant_hash = NULL,
-                expires_at = now() + interval '60 seconds'
+                expires_at = now() + interval '5 minutes', analysis_job_id=id
             WHERE grant_hash = :hash AND state = 'REDEEMED' AND expires_at > now()
             RETURNING id, owner
             """).param("hash", AccountController.hash(grant)).query(ClaimedCapture.class).optional()
             .orElseThrow(CaptureController::expired);
-        try {
-            var draft = analysis.analyze(claimed::owner, "", photo);
-            String details;
-            try {
-                details = json.writeValueAsString(draft);
-            } catch (JsonProcessingException exception) {
-                throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Draft could not be stored");
-            }
-            int changed = database.sql("""
-                UPDATE capture_sessions SET state = 'READY', expires_at = now() + interval '10 minutes',
-                    draft_name = :name, draft_kcal = :kcal, draft_notes = :notes, draft_source = :source,
-                    draft_details = CAST(:details AS jsonb)
-                WHERE id = :id AND state = 'ANALYZING' AND expires_at > now()
-                """).param("id", claimed.id()).param("name", draft.name())
-                .param("kcal", draft.kcal(), java.sql.Types.NUMERIC).param("notes", draft.notes())
-                .param("source", draft.source()).param("details", details).update();
-            if (changed == 0) throw expired();
-        } catch (RuntimeException exception) {
-            database.sql("UPDATE capture_sessions SET state = 'FAILED' WHERE id = :id AND state = 'ANALYZING'")
-                .param("id", claimed.id()).update();
-            throw exception;
-        }
+        jobs.submit(claimed::owner, claimed.id(), "", photo);
     }
 
     private String newToken() {
@@ -189,7 +178,7 @@ class CaptureController {
     }
 
     record CaptureSession(UUID id, String token) {}
-    record CaptureStatus(String state, AnalysisController.Draft draft) {}
+    record CaptureStatus(String state, AnalysisController.Draft draft, UUID analysisJobId, boolean photoAvailable) {}
     record Redeem(String token) {}
     record UploadGrant(String grant) {}
     record ClaimedCapture(UUID id, String owner) {}

@@ -161,3 +161,9 @@ The pilot sender uses Amazon SES in ap-south-1. Sandbox restrictions require
 verified recipients. In production use the verified sender identity and
 request production access before accepting general signups. The host
 uses restricted IAM permissions for SES and private S3 media.
+
+## Daily backup operations
+
+The installed nutritrack-backup.timer starts an encrypted PostgreSQL backup at 02:00 UTC daily, with a short randomized delay. The backup script excludes transient auth sessions, refresh tokens, email links, invitations, capture sessions and analysis jobs. The S3 backup prefix has a 90-day expiration policy. Deployment snapshots preserve the complete database for rollback and use the same retention. To verify the schedule, inspect systemctl list-timers nutritrack-backup.timer and the journal for nutritrack-backup.service.
+
+The NutriTrackPilotMonitoring CDK stack manages EC2 status-check and sustained CPU alarms. Its SNS operations email subscription is confirmed. The existing monthly AWS budget alert remains configured for 20 USD.

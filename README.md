@@ -85,11 +85,10 @@ Meal analysis jobs persist their state across restarts, use a bounded scheduled
 worker, and expire after 24 hours. Python normalizes uploaded images and
 performs Bedrock inference. Java owns data and authorization. Private media uses
 random S3 object keys, AES-256, a 30-day bucket lifecycle and two-minute signed
-links. Raw job inputs are cleared after processing. QR capture uses SSE with
-polling fallback, and direct camera supports a live preview and retake.
+links. Raw job inputs are cleared after processing. QR capture uses the same durable analysis worker, with SSE and polling fallback. Direct camera supports a live preview and retake.
 
 Use **Publish pilot image** on a successful main commit, then **Deploy pilot**
-on that same commit. The deployment workflow resolves immutable ECR digests,
+on that same commit. The host also runs a daily encrypted backup timer with 90-day S3 retention. The deployment workflow resolves immutable ECR digests,
 takes an encrypted database backup, updates both service images, validates
 the HTTPS session endpoint and image revisions, and restores the previous
 image configuration if startup verification fails.
@@ -97,7 +96,7 @@ image configuration if startup verification fails.
 ## Public release gates
 
 SES production access and a verified sending identity are required for general
-email delivery. Verify backup restore, backup retention, incident contacts,
+email delivery. Confirm operational alarm delivery,
 security scans, physical iPhone Safari testing and a consented weighed-meal
 evaluation. The pilot remains private and invitation-based.
 

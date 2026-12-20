@@ -73,18 +73,29 @@ class AnalysisJobs {
         return java.util.Map.of("url", media.link(key));
     }
 
+    @Scheduled(fixedDelay=60000)
+    public void cleanupExpired() {
+        if (media.enabled()) {
+            for (String key : db.sql("SELECT media_key FROM analysis_jobs WHERE expires_at<=now() AND media_key IS NOT NULL").query(String.class).list()) {
+                try {
+                    media.delete(key);
+                    db.sql("DELETE FROM analysis_jobs WHERE expires_at<=now() AND media_key=:key").param("key",key).update();
+                } catch (software.amazon.awssdk.core.exception.SdkException failure) {
+                    org.slf4j.LoggerFactory.getLogger(AnalysisJobs.class).warn("Expired media cleanup will retry");
+                }
+            }
+        }
+        db.sql("DELETE FROM analysis_jobs WHERE expires_at<=now() AND media_key IS NULL").update();
+    }
+
     @Scheduled(fixedDelay=750)
     public void process() {
-        if (media.enabled()) {
-            for (String key : db.sql("SELECT media_key FROM analysis_jobs WHERE expires_at<=now() AND media_key IS NOT NULL")
-                    .query(String.class).list()) media.delete(key);
-        }
-        db.sql("DELETE FROM analysis_jobs WHERE expires_at<=now()").update();
         // Ambiguous in-flight requests may already have incurred a model charge.
         db.sql("""
             UPDATE analysis_jobs SET state='FAILED',error='INTERRUPTED',description=NULL,photo=NULL
             WHERE state='RUNNING' AND started_at < now()-interval '2 minutes'
             """).update();
+        syncCaptures();
         var next = db.sql("""
             UPDATE analysis_jobs SET state='RUNNING',started_at=now()
             WHERE (owner,id) IN (SELECT owner,id FROM analysis_jobs WHERE state='QUEUED' AND expires_at>now()
@@ -97,12 +108,19 @@ class AnalysisJobs {
             byte[] photo = work.photo();
             if (media.enabled() && photo != null && photo.length > 0) {
                 photo = inference.normalize(photo);
-                String key = media.store(photo);
-                int changed = db.sql("UPDATE analysis_jobs SET media_key=:key,photo=NULL WHERE owner=:owner AND id=:id AND state='RUNNING'")
-                    .param("key",key).param("owner",work.owner()).param("id",work.id()).update();
-                if (changed != 1) {
-                    media.delete(key);
-                    return;
+                String key = null;
+                try {
+                    key = media.store(photo);
+                } catch (software.amazon.awssdk.core.exception.SdkException unavailable) {
+                    org.slf4j.LoggerFactory.getLogger(AnalysisJobs.class).warn("Private media unavailable; using transient analysis");
+                }
+                if (key != null) {
+                    int changed = db.sql("UPDATE analysis_jobs SET media_key=:key,photo=NULL WHERE owner=:owner AND id=:id AND state='RUNNING'")
+                        .param("key",key).param("owner",work.owner()).param("id",work.id()).update();
+                    if (changed != 1) {
+                        media.delete(key);
+                        return;
+                    }
                 }
             }
             var draft = inference.analyzeBytes(work.description(),photo);
@@ -118,6 +136,16 @@ class AnalysisJobs {
                 WHERE owner=:owner AND id=:id AND state='RUNNING'
                 """).param("owner",work.owner()).param("id",work.id()).param("code",code).update();
         }
+    }
+
+    private void syncCaptures() {
+        db.sql("""
+            UPDATE capture_sessions c SET state=j.state, draft_details=j.draft,
+                expires_at=now()+interval '10 minutes'
+            FROM analysis_jobs j
+            WHERE c.owner=j.owner AND c.analysis_job_id=j.id AND c.state='ANALYZING'
+                AND c.expires_at>now() AND j.state IN ('READY','FAILED')
+            """).update();
     }
 
     record Work(String owner, UUID id, String description, byte[] photo) {}

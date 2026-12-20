@@ -1,0 +1,11 @@
+[Unit]
+Description=NutriTrack daily encrypted database backup
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/nutritrack/backup-pilot.sh
+User=root
+TimeoutStartSec=900
+PrivateTmp=true

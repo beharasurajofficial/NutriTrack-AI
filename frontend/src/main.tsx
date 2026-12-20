@@ -137,7 +137,7 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
 
   const displayed = logs?.date === date ? logs : null;
   function useDraft(result: MealDraft) {
-    setPhotoJob(null);
+    setPhotoJob(result.photoAvailable ? result.analysisJobId ?? null : null);
     setPhotoUrl(null);
     setEditingMeal(null);
     setDraft(result);
