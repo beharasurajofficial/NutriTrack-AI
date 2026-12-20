@@ -169,3 +169,73 @@ a { color:#235648; }
  .meal-history li,.fitness-workspace li { flex-wrap:wrap; }
 }
 #profile-menu-host:empty { display:none; }
+
+/* Daily targets and fitness analytics */
+.nutrition-metrics { display:grid; gap:.85rem; margin:0 0 1.5rem; }
+.metric-card { background:#fff; border:1px solid #d7e4dc; border-radius:1rem; box-shadow:0 2px 10px #18363008; padding:1.15rem 1.4rem; min-width:0; }
+.calorie-card { padding:1.25rem 1.5rem; background:linear-gradient(135deg,#e8f3ea,#f7fbf8); border-color:#c6ddce; }
+.calorie-card-head { display:flex; align-items:center; justify-content:space-between; gap:1rem; }
+.metric-card h3 { margin:0; color:#31564b; font-size:.94rem; font-weight:700; }
+.metric-value { display:flex; align-items:baseline; gap:.25rem; margin:.75rem 0; color:#5d7368; flex-wrap:wrap; }
+.metric-value strong { color:#193d33; font-size:clamp(1.5rem,4vw,2.2rem); letter-spacing:-.045em; }
+.calorie-card .metric-value strong { font-size:clamp(2rem,5vw,3rem); }
+.metric-value span { font-size:.9rem; }
+.calorie-card progress { display:block; width:100%; height:.85rem; border:0; border-radius:1rem; overflow:hidden; accent-color:#267768; background:#ceded4; }
+.calorie-card progress::-webkit-progress-bar { background:#ceded4; border-radius:1rem; }
+.calorie-card progress::-webkit-progress-value { background:#267768; border-radius:1rem; }
+.calorie-card p,.macro-card p { margin:.8rem 0 0; color:#355b4e; font-size:.9rem; font-weight:650; }
+.compact { font-size:.85rem; min-height:2.3rem; padding:.4rem .7rem; }
+.macro-cards { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.85rem; }
+.macro-card { text-align:center; display:flex; flex-direction:column; align-items:center; }
+.macro-card .metric-value { justify-content:center; }
+.macro-ring { width:min(100%,8.5rem); height:auto; display:block; }
+.macro-card p { margin-top:.55rem; }
+.nutrition-metrics > .muted { margin:0 .1rem; }
+.fitness-cards { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; }
+.fitness-cards > .card:first-child { grid-row:auto; }
+.fitness-cards > .workout-entry-card { grid-column:1/-1; }
+.workout-entry-card form { max-width:43rem; }
+.weight-current { color:#267768; font-size:2rem; font-weight:750; margin:.4rem 0 1rem; letter-spacing:-.04em; }
+.weight-current small { font-size:.86rem; color:#52675e; font-weight:500; letter-spacing:normal; }
+.fitness-progress { margin-top:1rem; }
+.progress-heading { display:flex; justify-content:space-between; align-items:center; gap:1rem; flex-wrap:wrap; margin-bottom:.85rem; }
+.progress-heading h3 { margin:0; }
+.period-options { display:flex; gap:.3rem; padding:.25rem; border:1px solid #d7e4dc; border-radius:.7rem; background:#f2f6f3; }
+.period-options button { background:transparent; color:#31564b; border-color:transparent; min-height:2rem; padding:.35rem .65rem; font-size:.85rem; border-radius:.45rem; }
+.period-options button[aria-pressed="true"] { background:#276b5e; color:#fff; }
+.progress-cards { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.8rem; }
+.chart-card { border:1px solid #d7e4dc; background:#fbfdfb; border-radius:.8rem; padding:1rem; min-width:0; }
+.chart-card h4 { margin:0 0 .55rem; color:#31564b; font-size:.9rem; }
+.chart-card > strong { font-size:1.65rem; letter-spacing:-.04em; color:#193d33; }
+.chart-card p { margin:.4rem 0 .7rem; }
+.progress-graph { display:block; width:100%; height:auto; overflow:visible; }
+.empty-chart { min-height:9rem; display:grid; place-items:center; background:#eef4f0; border-radius:.6rem; color:#52675e; font-size:.9rem; }
+.profile-menu > summary { overflow:hidden; }
+.avatar-photo,.avatar-preset { width:100%; height:100%; object-fit:cover; border-radius:50%; display:grid; place-items:center; }
+.avatar-preset { font-size:1.45rem; }
+.avatar-preset.leaf { background:#dcebd4; }
+.avatar-preset.sun { background:#fae9c6; }
+.avatar-preset.mountain { background:#e1e8ef; }
+.avatar-preset.ocean { background:#dbeaf4; }
+.avatar-preview { margin:0 auto; width:5rem; height:5rem; border:1px solid #d7e4dc; border-radius:50%; background:#eef4f0; display:grid; place-items:center; overflow:hidden; }
+.avatar-preview svg { width:2.5rem; height:2.5rem; }
+.avatar-preview .avatar-preset { font-size:2.4rem; }
+.avatar-options { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.35rem; }
+.avatar-options button { display:grid; justify-items:center; gap:.3rem; background:#fff; color:#23443a; border:1px solid #d7e4dc; padding:.45rem .2rem; }
+.avatar-options button[aria-pressed="true"] { border:2px solid #267768; background:#e5f2e9; }
+.avatar-options .avatar-preset { width:2.5rem; height:2.5rem; font-size:1.2rem; }
+.avatar-options small { font-size:.69rem; }
+.profile-weight { display:grid; gap:.4rem; background:#edf5ef; padding:.8rem; border-radius:.65rem; }
+.profile-weight span { font-size:.8rem; color:#52675e; }
+.profile-menu-actions > * { flex:1; text-align:center; }
+.secondary-button { display:block; border:1px solid #b6c8bc; background:#e9f0e7; color:#23483d; border-radius:.6rem; font-weight:650; text-decoration:none; padding:.65rem .5rem; }
+@media(max-width:760px) {
+ .metric-card { padding:.9rem .65rem; }
+ .calorie-card { padding:1rem; }
+ .macro-cards { gap:.42rem; }
+ .macro-card .metric-value { gap:0; flex-direction:column; align-items:center; }
+ .macro-card .metric-value strong { font-size:1.2rem; }
+ .macro-card .metric-value span,.macro-card p { font-size:.74rem; }
+ .macro-card h3 { font-size:.83rem; }
+ .fitness-cards,.progress-cards { grid-template-columns:minmax(0,1fr); }
+}

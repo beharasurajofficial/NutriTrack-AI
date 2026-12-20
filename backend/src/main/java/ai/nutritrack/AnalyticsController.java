@@ -42,11 +42,29 @@ class AnalyticsController {
             """).param("owner", owner).param("start", start).param("end", end).query(Long.class).single();
         BigDecimal average = meals.isEmpty() ? null : meals.stream().map(Intake::kcal).reduce(BigDecimal.ZERO, BigDecimal::add)
             .divide(BigDecimal.valueOf(meals.size()), 2, RoundingMode.HALF_UP);
-        return new Report(start, end, days, meals.size(), average, minutes, meals, weights);
+        var workouts = db.sql("""
+            SELECT w.log_date AS date,w.activity,w.minutes,w.met,b.kg
+            FROM workouts w LEFT JOIN LATERAL (
+                SELECT kg FROM weight_logs WHERE owner=w.owner AND log_date<=w.log_date
+                ORDER BY log_date DESC,created_at DESC,id DESC LIMIT 1
+            ) b ON true WHERE w.owner=:owner AND w.log_date BETWEEN :start AND :end
+            ORDER BY w.log_date
+            """).param("owner",owner).param("start",start).param("end",end).query(WorkoutEstimate.class).list();
+        var daily = new java.util.TreeMap<LocalDate,WorkoutDay>();
+        for (var workout : workouts) {
+            BigDecimal met = workout.met()==null ? FitnessController.activityMet(workout.activity()) : workout.met();
+            BigDecimal calories = workout.kg()==null ? null : FitnessController.activeCalories(met,workout.kg(),workout.minutes());
+            daily.merge(workout.date(),new WorkoutDay(workout.date(),1,workout.minutes(),calories),
+                (a,b) -> new WorkoutDay(a.date(),a.workouts()+b.workouts(),a.minutes()+b.minutes(),
+                    a.activeKcal()==null || b.activeKcal()==null ? null : a.activeKcal().add(b.activeKcal())));
+        }
+        return new Report(start, end, days, meals.size(), average, minutes, meals, weights, List.copyOf(daily.values()));
     }
 
     record Intake(LocalDate date, long meals, BigDecimal kcal) {}
     record Weight(LocalDate date, BigDecimal kg) {}
+    record WorkoutEstimate(LocalDate date,String activity,int minutes,BigDecimal met,BigDecimal kg) {}
+    record WorkoutDay(LocalDate date,int workouts,int minutes,BigDecimal activeKcal) {}
     record Report(LocalDate start, LocalDate end, long days, int loggedDays, BigDecimal averageLoggedKcal,
-                  long workoutMinutes, List<Intake> intake, List<Weight> weights) {}
+                  long workoutMinutes, List<Intake> intake, List<Weight> weights, List<WorkoutDay> workoutDays) {}
 }

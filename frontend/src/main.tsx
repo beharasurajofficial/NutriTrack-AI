@@ -3,13 +3,17 @@ import { createRoot } from "react-dom/client";
 import { createPortal } from "react-dom";
 import { create, request, write } from "./api";
 import { BarcodeLookup, VoiceDescription, LiveCamera } from "./CaptureTools";
-import { NutritionAssistant, NutritionSettings, NutritionSummary } from "./Nutrition";
+import { NutritionAssistant, NutritionSummary } from "./Nutrition";
+import { NutritionMetrics } from "./NutritionMetrics";
+import { FitnessProgress } from "./FitnessProgress";
+import { AvatarPicture, AvatarSettings, DailyCalorieTarget, PersonalDetails } from "./ProfileSettings";
+import type { Avatar, HealthProfile } from "./ProfileSettings";
 import { RemoteCapture } from "./RemoteCapture";
 import { FoodCatalog } from "./FoodCatalog";
 import { ActivityLog } from "./ActivityLog";
 import { History } from "./History";
 import type { ActivityRecord } from "./ActivityLog";
-import type { Goals, Dashboard as NutritionDashboard } from "./Nutrition";
+import type { Dashboard as NutritionDashboard } from "./Nutrition";
 import type { MealDraft, MealRecord, MealItem, MacroKey, Provenance } from "./mealTypes";
 type Profile = {displayName: string; timeZone: string; dailyKcal: number | null};
 type Exercise = {name: string; sets?: number | string; reps?: number | string; loadKg?: number | string};
@@ -61,6 +65,10 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
   const [provenance, setProvenance] = useState<Provenance>({});
   const [captureType, setCaptureType] = useState("description");
   const [logOpen, setLogOpen] = useState(false);
+  const [workoutOpen, setWorkoutOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [avatar,setAvatar] = useState<Avatar|null>(null);
+  const [health,setHealth] = useState<HealthProfile|null>(null);
   const [streak, setStreak] = useState<{currentDays:number; bestDays:number; totalDays:number} | null>(null);
   useEffect(() => {
     const controller = new AbortController();
@@ -89,21 +97,21 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
   }
   const [cameraPhoto, setCameraPhoto] = useState<File | null>(null);
   const [description, setDescription] = useState("");
-  const [account, setAccount] = useState<{operator: boolean; username: string} | null>(null);
+  const [account, setAccount] = useState<{operator: boolean; username: string; email?:string} | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [goals, setGoals] = useState<Goals | null>(null);
+
   const [notice, setNotice] = useState("");
   const pending = useRef<Record<string,{signature: string; id: string}>>({});
 
   useEffect(() => {
     const controller = new AbortController();
     const options = { signal: controller.signal };
-    request<{operator: boolean; username: string}>(api + "/account", options)
-      .then(identity => {
+    Promise.all([request<{operator:boolean;username:string;email?:string}>(api+"/account",options),request<HealthProfile>(api+"/health-profile",options),request<Avatar>(api+"/profile/avatar",options)])
+      .then(([identity,details,picture]) => {
         if (controller.signal.aborted) return;
         setAccount(identity);
-
-
+        setHealth(details);
+        setAvatar(picture);
       }).catch((failure) => {
         if (controller.signal.aborted) return;
         if (failure.status === 401) onSignInRequired(failure.message);
@@ -124,11 +132,9 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
       request<Weight[]>(api + "/weights/trend" + suffix, options),
       request<NutritionDashboard>(api + "/dashboard" + suffix, options),
       request<ActivityRecord[]>(api + "/activity" + suffix, options),
-      request<Goals>(api + "/goals" + suffix, options),
       request<Profile>(api + "/profile" + suffix, options)
-    ]).then(([meals, workouts, weights, weightTrend, nutrition, activity, nutritionGoals, settings]) => {
+    ]).then(([meals, workouts, weights, weightTrend, nutrition, activity, settings]) => {
       if (controller.signal.aborted) return;
-      setGoals(nutritionGoals);
       setProfile(settings);
       setLogs({ date, meals, workouts, weights, weightTrend, nutrition, activity });
     }).catch((failure) => {
@@ -241,18 +247,11 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
       {streak && <div className="streak-badge" title={streak.bestDays + " day best · " + streak.totalDays + " total login days"}>
         <span className="streak-symbol" aria-hidden="true">✦</span><span><strong>{streak.currentDays} day streak</strong><small>{streak.currentDays >= 30 ? "30-day milestone" : streak.currentDays >= 7 ? "7-day milestone" : "Keep showing up"}</small></span>
       </div>}
-      <details className="profile-menu" onKeyDown={event => { if (event.key === "Escape") { event.currentTarget.open = false; event.currentTarget.querySelector("summary")?.focus(); } }}>
-        <summary aria-label="Profile menu"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 21v-2.5a7.5 7.5 0 0 1 15 0V21"/></svg></summary>
+      <details className="profile-menu" onToggle={event=>setProfileOpen(event.currentTarget.open)} onKeyDown={event => { if (event.key === "Escape") { event.currentTarget.open = false; event.currentTarget.querySelector("summary")?.focus(); } }}>
+        <summary aria-label="Profile menu"><AvatarPicture avatar={avatar}/></summary>
         <div className="profile-panel">
-          <div className="profile-heading"><strong>{profile?.displayName || account?.username || "Your account"}</strong>{account && <span>@{account.username}</span>}</div>
+          <div className="profile-heading"><strong>{profile?.displayName || account?.username || "Your account"}</strong>{account && <span>@{account.username}</span>}{account?.email && <span>{account.email}</span>}</div>
           {streak && <div className="streak-detail"><strong>{streak.currentDays} consecutive login days</strong><span>Personal best {streak.bestDays} · {streak.totalDays} days total</span><progress max={streak.currentDays >= 30 ? 100 : streak.currentDays >= 7 ? 30 : 7} value={streak.currentDays} aria-label="Next streak milestone" /></div>}
-    <div className="profile-menu-actions">
-      <a href="/api/v1/account/export">Export my data</a>
-      <button className="secondary" disabled={busy} onClick={() => run(async () => {
-        await write("/logout");
-        onSignInRequired();
-      })}>Sign out</button>
-    </div>
       {account && !account.operator && <details className="card">
         <summary>Account security</summary>
         <form className="entry" onSubmit={(event) => submit(event, async (data, form) => {
@@ -279,39 +278,31 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
           </form>
         </details>
       </details>}
-      {profile && <details key={date + JSON.stringify(profile)} className="card profile-card">
-        <summary>Profile and daily calorie target</summary>
-        <form className="entry" onSubmit={(event) => submit(event, async (data) => {
-          const target = String(data.get("dailyKcal"));
-          const saved = await write<Profile>(api + "/profile?" + new URLSearchParams({ date }), {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ displayName: data.get("displayName"), timeZone: data.get("timeZone"),
-              dailyKcal: target ? Number(target) : null }),
-          });
-          setProfile(saved);
-          setRefresh((count) => count + 1);
-          setNotice("Profile saved.");
-        })}>
-          <label>Display name<input name="displayName" defaultValue={profile.displayName} required maxLength={80} /></label>
-          <label>Time zone<input name="timeZone" defaultValue={profile.displayName ? profile.timeZone :
-            Intl.DateTimeFormat().resolvedOptions().timeZone} required maxLength={80} /></label>
-          <label>Daily calorie target (optional)<input name="dailyKcal" type="number" min="1" max="10000"
-            defaultValue={profile.dailyKcal ?? ""} /></label>
-          <button disabled={busy}>Save profile</button>
-        </form>
-        {account && <p>Username: {account.username}</p>}
-      </details>}
-      {goals && <NutritionSettings key={date + JSON.stringify(goals)} goals={goals} busy={busy} onSave={(values) => run(async () => {
-        const saved = await write<Goals>(api + "/goals?" + new URLSearchParams({ date }), {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(values),
-        });
-        setGoals(saved);
-        setRefresh((count) => count + 1);
-        setNotice("Nutrition settings saved.");
-      })} />}
+      {profileOpen && <AvatarSettings avatar={avatar} busy={busy} onUpload={file=>run(async()=>{
+        if(file.size>4*1024*1024)throw new Error("Choose a profile photo under 4 MB.");
+        const data=new FormData();data.append("photo",file);
+        setAvatar(await write<Avatar>(api+"/profile/avatar",{body:data}));setNotice("Profile photo saved.");
+      })} onPreset={preset=>run(async()=>{
+        setAvatar(await write<Avatar>(api+"/profile/avatar",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({preset})}));
+        setNotice("Profile avatar saved.");
+      })} onRemove={()=>run(async()=>{await write(api+"/profile/avatar",{method:"DELETE"});setAvatar(null);setNotice("Profile photo removed.");})}/>}
+      {health && <PersonalDetails key={JSON.stringify(health)} health={health} busy={busy} latestWeight={displayed?.nutrition.latestWeightKg??null}
+        onWeight={()=>{setMenu("fitness");setWorkoutOpen(false);sessionStorage.setItem("nutritrack-menu","fitness");document.querySelector<HTMLDetailsElement>(".profile-menu")!.open=false;}}
+        onSave={values=>run(async()=>{
+          const saved=await write<HealthProfile>(api+"/health-profile",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(values)});
+          setHealth(saved);setRefresh(count=>count+1);setNotice("Personal details saved.");
+        })}/>}
+      {profile && <DailyCalorieTarget key={date+profile.dailyKcal} manualTarget={profile.dailyKcal} result={displayed?.nutrition??null} busy={busy} onSave={dailyKcal=>run(async()=>{
+        const saved=await write<Profile>(api+"/daily-target?"+new URLSearchParams({date}),{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({dailyKcal})});
+        setProfile(saved);setRefresh(count=>count+1);setNotice("Daily calorie target saved.");
+      })}/>}
+    <div className="profile-menu-actions">
+      <a className="secondary-button" href="/api/v1/account/export">Export my data</a>
+      <button className="secondary" disabled={busy} onClick={() => run(async () => {
+        await write("/logout");
+        onSignInRequired();
+      })}>Sign out</button>
+    </div>
         </div>
       </details>
     </div>, document.getElementById("profile-menu-host")!)}
@@ -321,9 +312,10 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
         onChange={(event) => setDate(event.target.value)} /></label>
       <div className="workspace-grid">
         <section className="nutrition-workspace" hidden={menu !== "nutrition"}>
+          <NutritionMetrics result={displayed?.nutrition??null} onTarget={()=>{const panel=document.querySelector<HTMLDetailsElement>(".profile-menu");if(panel){panel.open=true;const target=panel.querySelector<HTMLDetailsElement>(".daily-target-settings");if(target){target.open=true;target.scrollIntoView({block:"nearest"});}}}}/>
           <div className="section-heading"><div><p className="form-eyebrow">YOUR DAILY NUTRITION</p><h2>Meals</h2></div><button type="button" className={logOpen ? "secondary" : ""} disabled={busy} onClick={() => setLogOpen(!logOpen)}>{logOpen ? "Back to overview" : "Log meals"}</button></div>
           <div className="nutrition-overview" hidden={logOpen}>
-            <section className="card overview-card"><h3>Daily nutrition</h3><NutritionSummary result={displayed?.nutrition} /></section>
+            <section className="card overview-card"><h3>Energy and nutrition history</h3><NutritionSummary result={displayed?.nutrition} /></section>
             <section className="card overview-card"><h3>Nutrition assistant</h3><NutritionAssistant key={date} date={date} disabled={busy} onSessionExpired={onSignInRequired} /></section>
           </div>
           {logOpen && menu === "nutrition" && <div className="meal-entry-workspace">
@@ -452,7 +444,7 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
           </section>
         </section>
         <section className="fitness-workspace" hidden={menu !== "fitness"}>
-          <div className="section-heading"><div><p className="form-eyebrow">YOUR DAILY MOVEMENT</p><h2>Fitness</h2></div></div>
+          <div className="section-heading"><div><p className="form-eyebrow">YOUR DAILY MOVEMENT</p><h2>Fitness</h2></div><button type="button" className={workoutOpen?"secondary":""} disabled={busy} onClick={()=>setWorkoutOpen(!workoutOpen)}>{workoutOpen?"Back to overview":"Log workout"}</button></div>
           <section className="card fitness-overview"><h3>Activity summary</h3>
           <div className="fitness-summary">
             <div><span>Estimated active calories burned</span><strong>{displayed?.workouts.length && displayed.workouts.every(workout => workout.activeKcalEstimate != null) ? Math.round(displayed.workouts.reduce((sum, workout) => sum + (workout.activeKcalEstimate ?? 0), 0)) : displayed?.workouts.length ? "—" : 0} <small>kcal</small></strong></div>
@@ -460,7 +452,7 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
           </div>
           <p className="muted">Based on logged workouts, duration, intensity and your latest weight on or before this date. Add a weight below for calorie estimates. Sleep and step counts are tracked separately to avoid double counting.</p>
           </section>
-          <div className="fitness-cards"><section className="card"><h3>Log a workout</h3>
+          <div className="fitness-cards">{workoutOpen && menu==="fitness" && <section className="card workout-entry-card"><h3>Log a workout</h3>
           <form onSubmit={(event) => submit(event, async (data, form) => {
             const activity = String(data.get("activity")).trim();
             if (!activity) throw new Error("Enter an activity name.");
@@ -473,7 +465,7 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
                 reps:exercise.reps ? Number(exercise.reps):null, loadKg:exercise.loadKg !== "" && exercise.loadKg != null ? Number(exercise.loadKg):null})) : null });
             setExercises([]);
             setActivityName(""); setDuration(""); setIntensity("");
-            form.reset();
+            form.reset();setWorkoutOpen(false);
           })}>
             <label>Activity<input name="activity" required maxLength={100} list="activity-options" placeholder="e.g. Walking, cycling, strength training" value={activityName} onChange={event => setActivityName(event.target.value)} /></label>
             <datalist id="activity-options">{["Walking", "Brisk walking", "Running", "Cycling", "Swimming", "Strength training", "Yoga", "Dance"].map(name => <option key={name} value={name} />)}</datalist>
@@ -498,8 +490,9 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
               </fieldset>)}
               <button type="button" className="secondary" disabled={busy || exercises.length >=30} onClick={() => setExercises([...exercises,{name:""}])}>Add exercise</button>
             </details>
-            <button disabled={busy || !date}>Log workout</button>
-          </form>
+            <button disabled={busy || !date}>Save workout</button>
+          </form></section>}
+          <section className="card workout-history"><h3>Workout history</h3>{displayed?.workouts.length===0&&<p className="muted">No workouts logged for this date.</p>}
           <LogList records={displayed?.workouts} kind="workouts" busy={busy} remove={remove}
             describe={(workout) => workout.activity + " · " + workout.minutes + " min" +
               (workout.sets != null ? " · " + workout.sets + " sets" : "") +
@@ -508,7 +501,7 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
               (workout.exercises?.length ? " · " + workout.exercises.map(exercise => exercise.name).join(", ") : "") +
               (workout.activeKcalEstimate != null ? " · " + Math.round(workout.activeKcalEstimate) + " active kcal estimated" : "")} />
           </section>
-          <section className="card"><h3>Weight tracking</h3>
+          <section className="card weight-tracking"><h3>Weight tracking</h3><p className="weight-current">{displayed?.nutrition.latestWeightKg??"—"} <small>kg latest</small></p>
           <form onSubmit={(event) => submit(event, async (data, form) => {
             await save("weights", { kg: Number(data.get("kg")) });
             form.reset();
@@ -523,6 +516,7 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
           <section className="card"><h3>Activity and recovery</h3><ActivityLog records={displayed?.activity} disabled={busy || !date}
             onSave={values => run(() => save("activity", values))} onRemove={id => remove("activity", id)} /></section>
           </div>
+          {menu==="fitness"&&<FitnessProgress date={date} refresh={refresh} onSessionExpired={onSignInRequired}/>}
         </section>
       </div>
       <History key={date} selectedDate={date} disabled={busy || !date} onSessionExpired={onSignInRequired} />

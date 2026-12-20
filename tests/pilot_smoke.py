@@ -187,7 +187,7 @@ def check_accounts(operator_login):
     request("/login", "POST", urllib.parse.urlencode({
         "username": username.upper(), "password": password
     }).encode(), 204, {**csrf(), "Content-Type": "application/x-www-form-urlencoded"})
-    assert request("/api/v1/account") == {"operator": False,"username":username}
+    assert request("/api/v1/account") == {"operator": False,"username":username,"email":email}
     streak = request("/api/v1/account/streak", "POST", headers=csrf())
     assert streak["currentDays"] == streak["bestDays"] == streak["totalDays"] == 1
     assert request("/api/v1/account/streak", "POST", headers=csrf()) == streak
@@ -215,11 +215,46 @@ def check_accounts(operator_login):
     assert request("/api/v1/profile?date=2026-12-12") == profile
     assert request("/api/v1/profile?date=2026-12-13") == dated_profile
     request("/api/v1/profile?date=2026-12-13", "PUT", json.dumps(profile).encode(), headers=headers)
+    health = {"displayName": profile["displayName"], "heightCm": 175, "age": 30,
+              "equation": "MALE", "activityFactor": 1.2, "bloodGroup": "O+",
+              "allergies": "Test allergy", "medicalConditions": None, "dietaryPreferences": "Vegetarian"}
+    assert request("/api/v1/health-profile", "PUT", json.dumps(health).encode(), headers=headers) == health
+    assert request("/api/v1/health-profile") == health
+    avatar = request("/api/v1/profile/avatar", "PUT", json.dumps({"preset":"leaf"}).encode(), headers=headers)
+    assert avatar["preset"] == "leaf" and not avatar["photo"]
+    body, avatar_headers = multipart(photo=Path("frontend/public/icon-192.png").read_bytes())
+    avatar = request("/api/v1/profile/avatar", "POST", body, headers=avatar_headers)
+    assert avatar["photo"] and avatar["preset"] is None
+    with CLIENT.open(BASE + "/api/v1/profile/avatar/image") as image:
+        assert image.headers["Content-Type"] == "image/jpeg" and image.read(2) == b"\xff\xd8"
+    body, avatar_headers = multipart(photo=b"not an image")
+    request("/api/v1/profile/avatar", "POST", body, 400, avatar_headers)
+    assert request("/api/v1/profile/avatar") == avatar
+    request("/api/v1/daily-target?date="+DAY,"PUT",json.dumps({"dailyKcal":None}).encode(),headers=headers)
+    weight = {"id":str(uuid.uuid4()),"date":DAY,"kg":70}
+    request("/api/v1/weights","POST",json.dumps(weight).encode(),headers=headers)
+    target = request("/api/v1/dashboard?date="+DAY)
+    assert target["calorieTarget"] > 0 and target["proteinTargetG"] > 0 and target["carbsTargetG"] > 0
+    assert target["latestWeightKg"] == 70
+    estimate = request("/api/v1/workouts/estimate?date="+DAY+"&activity=Walking&minutes=30")
+    request("/api/v1/weights/"+weight["id"],"DELETE",expected=204,headers=csrf())
+    weight["id"]=str(uuid.uuid4())
+    weight["kg"]=80
+    request("/api/v1/weights","POST",json.dumps(weight).encode(),headers=headers)
+    heavier = request("/api/v1/dashboard?date="+DAY)
+    assert heavier["calorieTarget"] > target["calorieTarget"] and heavier["carbsTargetG"] > target["carbsTargetG"]
+    assert request("/api/v1/workouts/estimate?date="+DAY+"&activity=Walking&minutes=30")["activeKcalEstimate"] > estimate["activeKcalEstimate"]
+    workout = {"id":str(uuid.uuid4()),"date":DAY,"activity":"Walking","minutes":30}
+    saved_workout = request("/api/v1/workouts","POST",json.dumps(workout).encode(),headers=headers)
+    progress = request(f"/api/v1/analytics?start={DAY}&end={DAY}")
+    assert progress["workoutDays"][0]["activeKcal"] == saved_workout["activeKcalEstimate"]
+    assert progress["workoutDays"][0]["minutes"] == 30
     exported = request("/api/v1/account/export")
     assert exported["account"] == email and exported["profile"] == profile
     assert exported["meals"] == []
+    assert exported["healthProfile"] == health and exported["profileAvatar"]["jpeg_base64"]
     assert len(exported["loginDays"]) == 1
-    assert set(exported) == {"version", "account", "accountId", "username", "profile", "nutritionGoals", "nutritionGoalHistory", "calorieTargetHistory", "meals", "mealItems", "workouts", "workoutExercises", "weights", "activity", "loginDays"}
+    assert set(exported) == {"version", "account", "accountId", "username", "profile", "nutritionGoals", "nutritionGoalHistory", "calorieTargetHistory", "meals", "mealItems", "workouts", "workoutExercises", "weights", "activity", "loginDays", "healthProfile", "profileAvatar"}
     new_password = uuid.uuid4().hex
     request("/api/v1/account/password", "POST", json.dumps({"currentPassword": "wrong-password", "newPassword": new_password}).encode(), 400, headers)
     request("/api/v1/account/password", "POST", json.dumps({"currentPassword": password, "newPassword": new_password}).encode(), 204, headers)

@@ -40,7 +40,7 @@ class AccountController {
         boolean admin=principal.getName().equals(operator);
         String username=admin?operator:database.sql("SELECT username FROM pilot_accounts WHERE email=:owner")
             .param("owner",principal.getName()).query(String.class).single();
-        return new Account(admin,username);
+        return new Account(admin,username,admin?null:principal.getName());
     }
 
     @PostMapping("/account/streak")
@@ -64,6 +64,9 @@ class AccountController {
         data.put("username",account(principal).username());
         data.put("accountId", database.sql("SELECT account_id FROM pilot_owners WHERE owner=:owner").param("owner", owner).query(java.util.UUID.class).single());
         data.put("profile", profile(principal, null));
+        data.put("healthProfile", HealthProfileController.forOwner(database, owner));
+        data.put("profileAvatar", database.sql("SELECT preset,encode(photo,'base64') AS jpeg_base64 FROM profile_avatars WHERE owner=:owner")
+            .param("owner",owner).query().listOfRows().stream().findFirst().orElse(null));
         data.put("nutritionGoals", database.sql("""
             SELECT maintenance_kcal, height_cm, age, equation, activity_factor, protein_target_g, fat_target_g, component_mode
             FROM nutrition_goal_history WHERE owner = :owner AND effective_date <= CURRENT_DATE ORDER BY effective_date DESC LIMIT 1
@@ -110,6 +113,15 @@ class AccountController {
             SELECT display_name, time_zone, (SELECT daily_kcal FROM calorie_target_history WHERE owner=:owner AND effective_date<=:date ORDER BY effective_date DESC LIMIT 1) AS daily_kcal FROM pilot_profiles WHERE owner = :owner
             """).param("owner", principal.getName()).param("date", effective).query(Profile.class).optional()
             .orElse(new Profile("", "UTC", null));
+    }
+
+    @PutMapping("/daily-target")
+    @Transactional
+    Profile saveDailyTarget(Principal principal, @Valid @RequestBody DailyTarget target,
+                            @RequestParam(required=false) java.time.LocalDate date) {
+        lockOwner(principal);
+        Profile current = profile(principal,date);
+        return saveProfile(principal,new Profile(current.displayName(),current.timeZone(),target.dailyKcal()),date);
     }
 
     @PatchMapping("/profile")
@@ -163,7 +175,8 @@ class AccountController {
         return org.springframework.http.ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Check the supplied fields.");
     }
 
-    record Account(boolean operator, String username) {}
+    record DailyTarget(@Min(1) @Max(10000) Integer dailyKcal) {}
+    record Account(boolean operator, String username, String email) {}
     record SessionStatus(boolean authenticated) {}
     record PasswordChange(@NotBlank @Size(max=72) String currentPassword,
                           @NotBlank @Size(min=12,max=72) String newPassword) {}

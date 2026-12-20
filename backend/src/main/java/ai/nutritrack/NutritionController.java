@@ -60,7 +60,7 @@ class NutritionController {
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     Dashboard dashboard(Principal principal, @RequestParam LocalDate date) {
         String owner = principal.getName();
-        Goals goals = goals(principal, date);
+        Goals goals = effectiveGoals(principal, date);
         List<DayTotal> history = database.sql("""
             SELECT meal_date AS date, count(*) AS meals, sum(kcal) AS kcal,
                 sum(protein_g) AS protein_g, sum(carbs_g) AS carbs_g, sum(fat_g) AS fat_g,
@@ -76,14 +76,33 @@ class NutritionController {
             """).param("owner", owner).param("date", date)
             .query((row, index) -> java.util.Optional.ofNullable(row.getObject("daily_kcal", Integer.class)))
             .optional().flatMap(value -> value).orElse(null);
-        BigDecimal remaining = target == null ? null : BigDecimal.valueOf(target).subtract(day.kcal());
         BigDecimal expenditure = estimateExpenditure(goals, owner, date, day.kcal());
+        if (target == null && expenditure != null && expenditure.signum()>0) target = expenditure.setScale(0,RoundingMode.HALF_UP).intValue();
+        BigDecimal remaining = target == null ? null : BigDecimal.valueOf(target).subtract(day.kcal());
         BigDecimal balance = expenditure == null || day.meals() == 0 ? null : day.kcal().subtract(expenditure);
-        BigDecimal carbTarget = carbTarget(goals, target);
+        Integer protein = goals.proteinTargetG();
+        Integer fat = goals.fatTargetG();
+        if (target != null && protein == null && fat == null) {
+            protein = BigDecimal.valueOf(target).multiply(new BigDecimal("0.25")).divide(BigDecimal.valueOf(4),0,RoundingMode.HALF_UP).intValue();
+            fat = BigDecimal.valueOf(target).multiply(new BigDecimal("0.25")).divide(BigDecimal.valueOf(9),0,RoundingMode.HALF_UP).intValue();
+        }
+        BigDecimal carbTarget = carbTarget(protein, fat, target);
         BigDecimal low = goals.equation() == null || expenditure == null ? null : expenditure.multiply(new BigDecimal("0.90")).setScale(0,RoundingMode.HALF_UP);
         BigDecimal high = goals.equation() == null || expenditure == null ? null : expenditure.multiply(new BigDecimal("1.10")).setScale(0,RoundingMode.HALF_UP);
-        return new Dashboard(day, target, remaining, expenditure, balance, goals.proteinTargetG(),
-            carbTarget, goals.fatTargetG(), history, low, high);
+        BigDecimal latestWeight = database.sql("""
+            SELECT kg FROM weight_logs WHERE owner=:owner AND log_date<=:date
+            ORDER BY log_date DESC,created_at DESC,id DESC LIMIT 1
+            """).param("owner",owner).param("date",date).query(BigDecimal.class).optional().orElse(null);
+        return new Dashboard(day, target, remaining, expenditure, balance, protein,
+            carbTarget, fat, history, low, high, latestWeight);
+    }
+
+    private Goals effectiveGoals(Principal principal, LocalDate date) {
+        var health = HealthProfileController.forOwner(database,principal.getName());
+        if (health.canEstimate()) {
+            return new Goals(null,health.heightCm(),health.age(),health.equation(),health.activityFactor(),null,null,false);
+        }
+        return goals(principal,date);
     }
 
     private BigDecimal estimateExpenditure(Goals goals, String owner, LocalDate date, BigDecimal intake) {
@@ -131,7 +150,7 @@ class NutritionController {
 
     BigDecimal netWorkout(Principal principal, LocalDate date, int minutes, BigDecimal met) {
         if (met == null) return null;
-        Goals goals = goals(principal,date);
+        Goals goals = effectiveGoals(principal,date);
         if (goals.equation() == null) return null;
         return database.sql("""
             SELECT kg FROM weight_logs WHERE owner=:owner AND log_date<=:date
@@ -147,11 +166,11 @@ class NutritionController {
             }).orElse(null);
     }
 
-    private static BigDecimal carbTarget(Goals goals, Integer target) {
-        if (target == null || goals.proteinTargetG() == null || goals.fatTargetG() == null) {
+    private static BigDecimal carbTarget(Integer protein, Integer fat, Integer target) {
+        if (target == null || protein == null || fat == null) {
             return null;
         }
-        long available = target - 4L * goals.proteinTargetG() - 9L * goals.fatTargetG();
+        long available = target - 4L * protein - 9L * fat;
         return available < 0 ? null : BigDecimal.valueOf(available).divide(BigDecimal.valueOf(4));
     }
 
@@ -178,5 +197,5 @@ class NutritionController {
                     BigDecimal carbsG, BigDecimal fatG, long incomplete) {}
     record Dashboard(DayTotal day, Integer calorieTarget, BigDecimal remainingKcal, BigDecimal expenditureKcal,
                      BigDecimal balanceKcal, Integer proteinTargetG, BigDecimal carbsTargetG, Integer fatTargetG,
-                     List<DayTotal> history, BigDecimal expenditureSensitivityLowKcal, BigDecimal expenditureSensitivityHighKcal) {}
+                     List<DayTotal> history, BigDecimal expenditureSensitivityLowKcal, BigDecimal expenditureSensitivityHighKcal, BigDecimal latestWeightKg) {}
 }

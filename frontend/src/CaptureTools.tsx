@@ -175,7 +175,7 @@ export function BarcodeLookup({ disabled, onDraft, onSessionExpired }: {disabled
   </details>;
 }
 
-export function LiveCamera({ disabled, onPhoto }: {disabled: boolean; onPhoto: (photo: File | null) => void}) {
+export function LiveCamera({ disabled, onPhoto, facingMode = "environment" }: {disabled: boolean; onPhoto: (photo: File | null) => void; facingMode?: "user" | "environment"}) {
   const video = useRef<HTMLVideoElement | null>(null);
   const stream = useRef<MediaStream | null>(null);
   const generation = useRef(0);
@@ -202,7 +202,7 @@ export function LiveCamera({ disabled, onPhoto }: {disabled: boolean; onPhoto: (
     onPhoto(null);
     try {
       const camera = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: "environment" } }, audio: false,
+        video: { facingMode: { ideal: facingMode } }, audio: false,
       });
       if (generation.current !== attempt) {
         camera.getTracks().forEach(track => track.stop());

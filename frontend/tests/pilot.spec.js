@@ -34,8 +34,23 @@ test("registers a unique username, verifies email, renews access and deletes the
   await expect(page.getByText("Account security")).toBeHidden();
   await page.locator(".profile-menu > summary").click();
   await expect(page.getByText("Account security")).toBeVisible();
-  await expect(page.getByText("Profile and daily calorie target")).toBeVisible();
-  await expect(page.getByText("Nutrition goals and energy settings")).toBeVisible();
+  await expect(page.getByText("Daily calorie target",{exact:true})).toBeVisible();
+  await expect(page.getByText("Personal and medical details")).toBeVisible();
+  await expect(page.getByText("Nutrition goals and energy settings")).toHaveCount(0);
+  await page.getByText("Personal and medical details").click();
+  await page.getByLabel("Display name").fill("Fitness participant");
+  await page.getByLabel("Age (years)").fill("30");
+  await page.getByLabel("Height (cm)").fill("175");
+  await page.getByLabel("Energy equation").selectOption("MALE");
+  await page.getByLabel("Usual activity level").selectOption("1.2");
+  await page.getByLabel("Blood group (optional)").selectOption("O+");
+  await page.getByRole("button",{name:"Save personal details"}).click();
+  await expect(page.getByText("Personal details saved.")).toBeVisible();
+  await page.getByText("Profile photo",{exact:true}).click();
+  await page.getByRole("button",{name:"Leaf avatar"}).click();
+  await expect(page.getByRole("button",{name:"Leaf avatar"})).toHaveAttribute("aria-pressed","true");
+  await page.getByLabel("Upload profile photo").setInputFiles(fileURLToPath(new URL("../public/icon-192.png",import.meta.url)));
+  await expect(page.locator(".profile-menu > summary img")).toBeVisible();
   await expect(page.getByRole("link", {name:"Export my data"})).toBeVisible();
   await page.context().clearCookies({ name: "nt_access" });
   await page.reload();
@@ -175,22 +190,27 @@ test("confirms a photo draft, records fitness, and keeps user data out of offlin
   await page.getByRole("button", { name: "Edit Dal and rice · 230.5 kcal" }).click();
   await page.getByLabel("Protein (g, optional)").fill("12");
   await page.getByRole("button", { name: "Save meal changes" }).click();
-  await expect(page.getByText("Protein 12 g", { exact: true })).toBeVisible();
+  await expect(page.locator(".macro-card").filter({has:page.getByRole("heading",{name:"Protein",exact:true})}).getByText("12 g",{exact:true})).toBeVisible();
 
   await page.getByRole("button", {name: "Fitness", exact:true}).click();
   await expect(page.getByRole("heading", {name:"Meals"})).toBeHidden();
+  await expect(page.getByLabel("Activity",{exact:true})).toBeHidden();
+  await page.getByRole("button",{name:"Log workout",exact:true}).click();
   await page.getByLabel("Activity", { exact: true }).fill("Walking");
   await page.getByLabel("Duration (minutes)").fill("30");
-  await page.getByRole("button", { name: "Log workout" }).click();
+  await page.getByRole("button", { name: "Save workout" }).click();
   await expect(page.getByText("Walking · 30 min")).toBeVisible();
   await page.getByLabel("Body weight (kg)").fill("70.25");
   await page.getByRole("button", { name: "Log weight" }).click();
-  await expect(page.getByText("70.25 kg")).toBeVisible();
+  await expect(page.locator(".weight-tracking").getByText("70.25 kg",{exact:true})).toBeVisible();
   await expect(page.getByText(/Walking · 30 min · .*active kcal estimated/)).toBeVisible();
+  await page.getByRole("button",{name:"Monthly"}).click();
+  await expect(page.getByRole("img",{name:"Daily active calories burned bar chart"})).toBeVisible();
+  await expect(page.getByRole("img",{name:"Logged body weight line chart"})).toBeVisible();
 
   await page.reload();
   await expect(page.getByText(/Walking · 30 min/)).toBeVisible();
-  await expect(page.getByText("70.25 kg")).toBeVisible();
+  await expect(page.locator(".weight-tracking").getByText("70.25 kg",{exact:true})).toBeVisible();
   await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
   const cachedPaths = await page.evaluate(async () => {
     const cache = await caches.open("nutritrack-offline-v1");
