@@ -10,10 +10,26 @@
   </head>
   <body>
     <main>
-      <h1>NutriTrack AI</h1>
+      <header class="brand-header"><a class="brand-link" href="/" aria-label="NutriTrack AI home"><span class="brand-mark" aria-hidden="true">N</span><h1>NutriTrack AI</h1></a><a class="header-contact" href="#privacy">Privacy &amp; support</a></header>
+      <div id="welcome-content" class="welcome-content">
+        <section class="welcome-copy">
+          <p class="welcome-kicker">YOUR EVERYDAY WELLNESS JOURNAL</p>
+          <h2>Eat well.<br>Move more.<br><span>Feel better.</span></h2>
+          <p class="welcome-description">A simpler way to understand your meals, movement and progress, one day at a time.</p>
+          <div class="welcome-tips">
+            <article><span class="tip-icon" aria-hidden="true">01</span><div><h3>Make meals colourful</h3><p>Enjoy a variety of vegetables, fruits, whole grains and protein.</p></div></article>
+            <article><span class="tip-icon" aria-hidden="true">02</span><div><h3>Move your way</h3><p>Start with an activity you enjoy and build a regular routine.</p></div></article>
+            <article><span class="tip-icon" aria-hidden="true">03</span><div><h3>Make time to rest</h3><p>Keep a consistent sleep schedule and take breaks through the day.</p></div></article>
+          </div>
+          <a class="tip-source" href="https://www.cdc.gov/howrightnow/taking-care/index.html" target="_blank" rel="noreferrer">Wellness guidance from CDC</a>
+        </section>
+      </div>
+      <div class="auth-column" id="auth-column">
       <p id="auth-status" class="notice" role="status" hidden></p>
       <section id="sign-in" class="card sign-in">
+        <p class="form-eyebrow">WELCOME BACK</p>
         <h2>Sign in</h2>
+        <p class="muted">Continue your personal wellness journey.</p>
         <form method="post" action="/login">
           <label>Username or email<input name="username" autocomplete="username" required></label>
           <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
@@ -37,7 +53,9 @@
         <a href="/">Return to sign-in</a>
       </section>
       <section id="registration" class="card sign-in" hidden>
+        <p class="form-eyebrow">GET STARTED</p>
         <h2>Create your account</h2>
+        <p class="muted">Create your personal nutrition and fitness journal.</p>
         <form method="post" action="/api/v1/auth/register">
           <label>Email<input name="email" type="email" autocomplete="email" maxlength="254" required></label>
           <label>Choose a username<input name="username" autocomplete="username" pattern="[A-Za-z0-9_]{3,32}" minlength="3" maxlength="32" required></label>
@@ -47,6 +65,7 @@
         </form>
         <button id="show-sign-in" class="secondary entry-toggle" type="button">Back to sign-in</button>
       </section>
+      </div>
       <div id="root" hidden></div>
       <section id="phone-capture" class="card sign-in" hidden>
         <h2>Send a meal photo</h2>
@@ -56,11 +75,15 @@
           <button>Send photo</button>
         </form>
       </section>
-      <details class="card">
-        <summary>Privacy and data retention</summary>
+      <footer class="site-footer" id="privacy">
+        <div class="footer-contact"><strong>NutriTrack AI</strong><p>Developed by Suraj Behara</p><a href="mailto:beharasurajofficial@gmail.com">beharasurajofficial@gmail.com</a></div>
+        <details class="privacy-policy">
+        <summary>Privacy policy and data retention</summary>
         <p>NutriTrack stores your account email, profile, goals, and meal, fitness and weight logs. Unverified registrations expire after 24 hours. The AI service sends meal descriptions or normalized photos and selected nutrition summaries to Amazon Bedrock using an APAC inference profile. Estimates require your review before saving.</p>
-        <p>Analysis drafts expire after 24 hours. The private media bucket has a 30-day lifecycle for any remaining photos. Signed photo links expire after two minutes. Account settings provide a data export and account deletion. Encrypted database backups expire after 90 days. Contact the pilot operator for access or retention questions.</p>
+        <p>Analysis drafts expire after 24 hours. The private media bucket has a 30-day lifecycle for any remaining photos. Signed photo links expire after two minutes. Account settings provide a data export and account deletion. Encrypted database backups expire after 90 days. Contact Suraj Behara at <a href="mailto:beharasurajofficial@gmail.com">beharasurajofficial@gmail.com</a> for access, privacy, or retention questions.</p>
       </details>
+      <p class="footer-note">Nutrition and activity estimates are informational and depend on your inputs.</p>
+      </footer>
       <noscript>Enable JavaScript to sign in and use your logs.</noscript>
     </main>
     <script type="module" src="/src/landing.ts"></script>

@@ -124,11 +124,12 @@ def check_fitness():
         entry = {"id": str(uuid.uuid4()), "date": DAY, **fields}
         body = json.dumps(entry).encode()
         headers = {**csrf(), "Content-Type": "application/json"}
-        assert request(endpoint, "POST", body, headers=headers) == entry
-        assert request(endpoint, "POST", body, headers=headers) == entry
+        saved = request(endpoint, "POST", body, headers=headers)
+        assert all(saved[key] == value for key, value in entry.items())
+        assert request(endpoint, "POST", body, headers=headers) == saved
         request(endpoint, "POST", json.dumps({**entry, **invalid}).encode(), 400, headers)
         listing = endpoint + "?date=" + DAY
-        assert request(listing) == [entry]
+        assert request(listing) == [saved]
         if endpoint == "/api/v1/weights":
             assert request(endpoint + "/trend?date=" + DAY) == [{"date": DAY, "kg": entry["kg"]}]
         request(endpoint + "/" + entry["id"], "DELETE", expected=204, headers=csrf())
@@ -269,6 +270,9 @@ def check_nutrition():
                "exercises": [{"name": "Squat", "sets": 3, "reps": 10, "loadKg": 20}]}
     saved = request("/api/v1/workouts", "POST", json.dumps(workout).encode(), headers=headers)
     assert saved["exercises"] == workout["exercises"] and saved["netKcalEstimate"] > 0
+    assert saved["activeKcalEstimate"] == 98.35
+    estimate = request("/api/v1/workouts/estimate?date=" + DAY + "&activity=Walking&minutes=30")
+    assert estimate["estimatedMet"] == 3.8 and estimate["activeKcalEstimate"] > 100
     assert request("/api/v1/workouts", "POST", json.dumps(workout).encode(), headers=headers) == saved
     request("/api/v1/workouts/" + workout["id"], "DELETE", expected=204, headers=csrf())
     report = request(f"/api/v1/analytics?start={DAY}&end={DAY}")

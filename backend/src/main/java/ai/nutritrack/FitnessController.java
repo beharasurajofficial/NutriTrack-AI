@@ -7,6 +7,8 @@ import java.math.BigDecimal;
 import java.security.Principal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Locale;
+import java.math.RoundingMode;
 import java.util.Objects;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.UUID;
@@ -85,8 +87,48 @@ class FitnessController {
         return rows.isEmpty()?null:rows.stream().map(Exercise::canonical).toList();
     }
     private Workout withExercises(String owner,WorkoutRow row) {
+        BigDecimal estimatedMet = row.met() != null ? row.met() : activityMet(row.activity());
+        BigDecimal activeKcal = weightFor(owner, row.date()).map(kg -> activeCalories(estimatedMet, kg, row.minutes())).orElse(null);
         return new Workout(row.id(),row.date(),row.activity(),row.minutes(),row.sets(),row.reps(),row.loadKg(),
-            row.startTime(),row.met(),row.netKcalEstimate(),exercises(owner,row.id()));
+            row.startTime(),row.met(),row.netKcalEstimate(),exercises(owner,row.id()), estimatedMet, activeKcal);
+    }
+
+    private java.util.Optional<BigDecimal> weightFor(String owner, LocalDate date) {
+        return database.sql("""
+            SELECT kg FROM weight_logs WHERE owner=:owner AND log_date<=:date
+            ORDER BY log_date DESC,created_at DESC,id DESC LIMIT 1
+            """).param("owner", owner).param("date", date).query(BigDecimal.class).optional();
+    }
+
+    // Representative activity intensities from the 2024 Adult Compendium.
+    static BigDecimal activityMet(String activity) {
+        String name = activity.toLowerCase(Locale.ROOT);
+        if (name.contains("brisk") && name.contains("walk")) return new BigDecimal("4.8");
+        if (name.contains("walk")) return new BigDecimal("3.8");
+        if (name.contains("run") || name.contains("jog")) return new BigDecimal("7.5");
+        if (name.contains("cycl") || name.contains("bik")) return new BigDecimal("6.8");
+        if (name.contains("swim")) return new BigDecimal("6");
+        if (name.contains("yoga") || name.contains("stretch")) return new BigDecimal("2.3");
+        if (name.contains("dance")) return new BigDecimal("4.8");
+        return new BigDecimal("3.5");
+    }
+
+    static BigDecimal activeCalories(BigDecimal met, BigDecimal kg, int minutes) {
+        return met.subtract(BigDecimal.ONE).multiply(new BigDecimal("3.5")).multiply(kg)
+            .multiply(BigDecimal.valueOf(minutes)).divide(BigDecimal.valueOf(200), 2, RoundingMode.HALF_UP);
+    }
+
+    @GetMapping("/workouts/estimate")
+    java.util.Map<String, Object> estimate(Principal principal, @RequestParam LocalDate date,
+            @RequestParam String activity, @RequestParam int minutes, @RequestParam(required=false) BigDecimal met) {
+        if (activity.isBlank() || activity.length()>100 || minutes<1 || minutes>1440
+            || (met != null && (met.compareTo(BigDecimal.ONE)<0 || met.compareTo(BigDecimal.valueOf(25))>0)))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
+        BigDecimal intensity = met != null ? met : activityMet(activity);
+        var result = new java.util.LinkedHashMap<String, Object>();
+        result.put("estimatedMet", intensity);
+        result.put("activeKcalEstimate", weightFor(principal.getName(), date).map(kg -> activeCalories(intensity, kg, minutes)).orElse(null));
+        return result;
     }
 
     @DeleteMapping("/workouts/{id}")
@@ -148,7 +190,9 @@ class FitnessController {
                    @Min(1) @Max(1000) Integer reps, @DecimalMin("0") @Digits(integer=5,fraction=2) BigDecimal loadKg,
                    java.time.LocalTime startTime, @DecimalMin("1") @DecimalMax("25") @Digits(integer=2,fraction=2) BigDecimal met,
                    @com.fasterxml.jackson.annotation.JsonProperty(access=com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY) BigDecimal netKcalEstimate,
-                   @Size(min=1,max=30) List<@NotNull @Valid Exercise> exercises) {}
+                   @Size(min=1,max=30) List<@NotNull @Valid Exercise> exercises,
+                   @com.fasterxml.jackson.annotation.JsonProperty(access=com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY) BigDecimal estimatedMet,
+                   @com.fasterxml.jackson.annotation.JsonProperty(access=com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY) BigDecimal activeKcalEstimate) {}
 
     record WorkoutRow(UUID id, LocalDate date, String activity, Integer minutes,Integer sets,Integer reps,BigDecimal loadKg,
                       java.time.LocalTime startTime,BigDecimal met,BigDecimal netKcalEstimate) {}

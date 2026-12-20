@@ -5,6 +5,8 @@ const signIn = document.getElementById("sign-in")!;
 const registration = document.getElementById("registration")!;
 const status = document.getElementById("auth-status")!;
 const dashboard = document.getElementById("root")!;
+const welcome = document.getElementById("welcome-content")!;
+const authColumn = document.getElementById("auth-column")!;
 const initialSession = new AbortController();
 let unmountDashboard: (()=>void) | undefined;
 
@@ -18,6 +20,8 @@ function showSignIn(message = "") {
   unmountDashboard?.();
   unmountDashboard = undefined;
   dashboard.hidden = true;
+  welcome.hidden = false;
+  authColumn.hidden = false;
   registration.hidden = true;
   signIn.hidden = false;
   showStatus(message);
@@ -27,10 +31,12 @@ async function showDashboard() {
   if (unmountDashboard) return;
   signIn.hidden = true;
   registration.hidden = true;
+  welcome.hidden = true;
   showStatus("Loading your logs…");
   try {
     const { mountDashboard } = await import("./main");
     dashboard.hidden = false;
+    authColumn.hidden = true;
     unmountDashboard = mountDashboard(dashboard, showSignIn);
     showStatus("");
   } catch {
@@ -97,6 +103,8 @@ function openPhoneCapture() {
   history.replaceState(null, "", location.pathname + location.search);
   showSignIn();
   signIn.hidden = true;
+  welcome.hidden = true;
+  authColumn.hidden = true;
   import("./phoneCapture").then(({ startPhoneCapture }) => {
     if (!signal.aborted) return startPhoneCapture(captureToken, signal);
   }).catch(() => {

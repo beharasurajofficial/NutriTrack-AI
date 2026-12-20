@@ -12,7 +12,7 @@ import type { Goals, Dashboard as NutritionDashboard } from "./Nutrition";
 import type { MealDraft, MealRecord, MealItem, MacroKey, Provenance } from "./mealTypes";
 type Profile = {displayName: string; timeZone: string; dailyKcal: number | null};
 type Exercise = {name: string; sets?: number | string; reps?: number | string; loadKg?: number | string};
-type Workout = {id: string; activity: string; minutes: number; sets?: number; reps?: number; loadKg?: number; startTime?: string; met?: number; netKcalEstimate?: number; exercises?: Exercise[]};
+type Workout = {id: string; activity: string; minutes: number; sets?: number; reps?: number; loadKg?: number; startTime?: string; met?: number; netKcalEstimate?: number; estimatedMet?: number; activeKcalEstimate?: number; exercises?: Exercise[]};
 type Weight = {id: string; date: string; kg: number};
 type Logs = {date: string; meals: MealRecord[]; workouts: Workout[]; weights: Weight[]; weightTrend: Weight[]; nutrition: NutritionDashboard; activity: ActivityRecord[]};
 type Job = {id: string; state: string; draft?: MealDraft; photoAvailable: boolean};
@@ -25,8 +25,25 @@ const macroFields: [MacroKey, string][] = [["proteinG", "Protein"], ["carbsG", "
 
 function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) => void }) {
   const [date, setDate] = useState(today);
-  const [logs, setLogs] = useState<Logs | null>(null);
   const [refresh, setRefresh] = useState(0);
+  const [menu, setMenu] = useState<"nutrition" | "fitness">(() => sessionStorage.getItem("nutritrack-menu") === "fitness" ? "fitness" : "nutrition");
+  const [activityName, setActivityName] = useState("");
+  const [duration, setDuration] = useState("");
+  const [intensity, setIntensity] = useState("");
+  const [estimate, setEstimate] = useState<{estimatedMet: number; activeKcalEstimate: number | null} | null>(null);
+  useEffect(() => {
+    setEstimate(null);
+    if (!activityName.trim() || !duration || Number(duration) < 1 || Number(duration) > 1440) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      const params = new URLSearchParams({date, activity: activityName, minutes: duration});
+      if (intensity) params.set("met", intensity);
+      request<{estimatedMet: number; activeKcalEstimate: number | null}>("/api/v1/workouts/estimate?" + params, { signal: controller.signal })
+        .then(result => { if (!controller.signal.aborted) setEstimate(result); }).catch(() => {});
+    }, 250);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [date, activityName, duration, intensity, refresh]);
+  const [logs, setLogs] = useState<Logs | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<MealDraft | null>(null);
@@ -185,6 +202,10 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
     clearMealForm();
   }
   return <>
+    <nav className="dashboard-nav" aria-label="Main menu">
+      <button type="button" aria-pressed={menu === "nutrition"} onClick={() => { setMenu("nutrition"); sessionStorage.setItem("nutritrack-menu", "nutrition"); }}>Nutrition</button>
+      <button type="button" aria-pressed={menu === "fitness"} onClick={() => { setMenu("fitness"); sessionStorage.setItem("nutritrack-menu", "fitness"); }}>Fitness</button>
+    </nav>
     <div className="dashboard-actions">
       <a href="/api/v1/account/export">Export my data</a>
       <button className="secondary" disabled={busy} onClick={() => run(async () => {
@@ -243,7 +264,7 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
         </form>
         {account && <p>Username: {account.username}</p>}
       </details>}
-      {goals && <NutritionSettings key={date + JSON.stringify(goals)} goals={goals} busy={busy} onSave={(values) => run(async () => {
+      {menu === "nutrition" && goals && <NutritionSettings key={date + JSON.stringify(goals)} goals={goals} busy={busy} onSave={(values) => run(async () => {
         const saved = await write<Goals>(api + "/goals?" + new URLSearchParams({ date }), {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
@@ -255,8 +276,8 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
       })} />}
       <label className="date">Log date<input type="date" value={date} required disabled={busy}
         onChange={(event) => setDate(event.target.value)} /></label>
-      <div className="grid">
-        <section className="card">
+      <div className="workspace-grid">
+        <section className="card" hidden={menu !== "nutrition"}>
           <h2>Meals</h2>
           <NutritionSummary result={displayed?.nutrition} />
           <NutritionAssistant key={date} date={date} disabled={busy} onSessionExpired={onSignInRequired} />
@@ -367,8 +388,13 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
           <LogList records={displayed?.meals} kind="meals" busy={busy} remove={remove} edit={editMeal}
             describe={(meal) => meal.name + " · " + meal.kcal + " kcal" + (meal.items ? " · " + meal.items.length + " items" : "")} />
         </section>
-        <section className="card">
+        <section className="card" hidden={menu !== "fitness"}>
           <h2>Fitness</h2>
+          <div className="fitness-summary">
+            <div><span>Estimated active calories burned</span><strong>{displayed?.workouts.length && displayed.workouts.every(workout => workout.activeKcalEstimate != null) ? Math.round(displayed.workouts.reduce((sum, workout) => sum + (workout.activeKcalEstimate ?? 0), 0)) : displayed?.workouts.length ? "—" : 0} <small>kcal</small></strong></div>
+            <div><span>Workout minutes</span><strong>{displayed?.workouts.reduce((sum, workout) => sum + workout.minutes, 0) ?? 0}</strong></div>
+          </div>
+          <p className="muted">Based on logged workouts, duration, intensity and your latest weight on or before this date. Add a weight below for calorie estimates. Sleep and step counts are tracked separately to avoid double counting.</p>
           <form onSubmit={(event) => submit(event, async (data, form) => {
             const activity = String(data.get("activity")).trim();
             if (!activity) throw new Error("Enter an activity name.");
@@ -380,15 +406,19 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
               exercises: exercises.length ? exercises.map(exercise => ({name:exercise.name, sets:exercise.sets ? Number(exercise.sets):null,
                 reps:exercise.reps ? Number(exercise.reps):null, loadKg:exercise.loadKg !== "" && exercise.loadKg != null ? Number(exercise.loadKg):null})) : null });
             setExercises([]);
+            setActivityName(""); setDuration(""); setIntensity("");
             form.reset();
           })}>
-            <label>Activity<input name="activity" required maxLength={100} /></label>
-            <label>Duration (minutes)<input name="minutes" required type="number" min="1" max="1440" /></label>
+            <label>Activity<input name="activity" required maxLength={100} list="activity-options" placeholder="e.g. Walking, cycling, strength training" value={activityName} onChange={event => setActivityName(event.target.value)} /></label>
+            <datalist id="activity-options">{["Walking", "Brisk walking", "Running", "Cycling", "Swimming", "Strength training", "Yoga", "Dance"].map(name => <option key={name} value={name} />)}</datalist>
+            <label>Duration (minutes)<input name="minutes" required type="number" min="1" max="1440" value={duration} onChange={event => setDuration(event.target.value)} /></label>
             <label>Sets (optional)<input name="sets" type="number" min="1" max="200" /></label>
             <label>Repetitions per set (optional)<input name="reps" type="number" min="1" max="1000" /></label>
             <label>Load (kg, optional)<input name="loadKg" type="number" min="0" max="99999.99" step="0.01" /></label>
             <label>Workout start time (optional)<input name="startTime" type="time" /></label>
-            <label>Workout intensity (MET, optional)<input name="met" type="number" min="1" max="25" step="0.01" /></label>
+            <label>Workout intensity<select name="met" value={intensity} onChange={event => setIntensity(event.target.value)}><option value="">Estimate automatically</option><option value="2">Light</option><option value="3.5">Moderate</option><option value="6">Vigorous</option><option value="8">Very vigorous</option></select></label>
+            {estimate && <p className="estimate-preview">{estimate.activeKcalEstimate == null ? "Log your weight to see estimated calories." : "Estimated burn: " + Math.round(estimate.activeKcalEstimate) + " active kcal"} · {estimate.estimatedMet} MET</p>}
+            <p className="muted">Automatic intensity uses representative adult activity values; unfamiliar activities default to moderate effort. <a href="https://pacompendium.com/" target="_blank" rel="noreferrer">Estimation method</a>.</p>
             <details className="entry" open={exercises.length > 0}>
               <summary>Exercise details</summary>
               {exercises.map((exercise,index) => <fieldset key={index}>
@@ -410,7 +440,7 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
               (workout.reps != null ? " · " + workout.reps + " reps" : "") +
               (workout.loadKg != null ? " · " + workout.loadKg + " kg" : "") +
               (workout.exercises?.length ? " · " + workout.exercises.map(exercise => exercise.name).join(", ") : "") +
-              (workout.netKcalEstimate != null ? " · estimated net " + workout.netKcalEstimate + " kcal" : "")} />
+              (workout.activeKcalEstimate != null ? " · " + Math.round(workout.activeKcalEstimate) + " active kcal estimated" : "")} />
           <form className="entry" onSubmit={(event) => submit(event, async (data, form) => {
             await save("weights", { kg: Number(data.get("kg")) });
             form.reset();
