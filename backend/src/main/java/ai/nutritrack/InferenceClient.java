@@ -5,6 +5,7 @@ import java.math.BigDecimal;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Set;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.Supplier;
 import org.slf4j.Logger;
@@ -100,7 +101,7 @@ class InferenceClient {
         String requestId = UUID.randomUUID().toString();
         var reply = exchange(requestId, () -> client.post().uri("/v1/assistant").header("X-Request-ID", requestId)
             .contentType(MediaType.APPLICATION_JSON)
-            .body(new AssistantRequest(topic, summary)).retrieve().body(AssistantController.Answer.class));
+            .body(new AssistantRequest(topic, AssistantSummary.from(summary))).retrieve().body(AssistantController.Answer.class));
         if (reply == null || reply.answer() == null || reply.answer().isBlank() || reply.answer().length() > 2400) {
             throw unavailable();
         }
@@ -130,5 +131,18 @@ class InferenceClient {
         return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "AI service unavailable");
     }
 
-    record AssistantRequest(AssistantController.Topic topic, NutritionController.Dashboard summary) {}
+    record AssistantRequest(AssistantController.Topic topic, AssistantSummary summary) {}
+
+    // Send only the established nutrition summary contract to the private AI service.
+    record AssistantSummary(NutritionController.DayTotal day, Integer calorieTarget, BigDecimal remainingKcal,
+        BigDecimal expenditureKcal, BigDecimal balanceKcal, Integer proteinTargetG, BigDecimal carbsTargetG,
+        Integer fatTargetG, List<NutritionController.DayTotal> history, BigDecimal expenditureSensitivityLowKcal,
+        BigDecimal expenditureSensitivityHighKcal) {
+        static AssistantSummary from(NutritionController.Dashboard dashboard) {
+            return new AssistantSummary(dashboard.day(),dashboard.calorieTarget(),dashboard.remainingKcal(),
+                dashboard.expenditureKcal(),dashboard.balanceKcal(),dashboard.proteinTargetG(),dashboard.carbsTargetG(),
+                dashboard.fatTargetG(),dashboard.history(),dashboard.expenditureSensitivityLowKcal(),
+                dashboard.expenditureSensitivityHighKcal());
+        }
+    }
 }
