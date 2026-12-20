@@ -157,9 +157,7 @@ The host retains its existing credentials, media bucket setting, database
 volume, and JWT signing key. Keep the preceding compose file and environment
 for rollback. Database migrations must remain backward-compatible.
 
-The pilot sender uses Amazon SES in ap-south-1. Sandbox restrictions require
-verified recipients. In production use the verified sender identity and
-request production access before accepting general signups. The host
+The pilot sender uses Amazon SES in ap-south-1. AWS granted SES production access. Public signups use unique usernames and email verification; the verified sender remains configured. The host
 uses restricted IAM permissions for SES and private S3 media.
 
 ## Daily backup operations

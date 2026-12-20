@@ -2,24 +2,16 @@ import { expect, test } from "@playwright/test";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 
-test("verifies an invitation, renews access and deletes the participant", async ({ page, request }) => {
+test("registers a unique username, verifies email, renews access and deletes the participant", async ({ page, request }) => {
   const email = randomUUID() + "@example.test";
   const password = randomUUID();
+  const username = "test_" + randomUUID().replaceAll("-","").slice(0,20);
   const origin = process.env.TEST_ORIGIN || "http://localhost:8080";
-  async function post(path, options = {}) {
-    const token = await (await request.get(origin + "/api/v1/csrf")).json();
-    const result = await request.post(origin + path, { ...options, headers: { [token.headerName]: token.token } });
-    expect(result.ok()).toBeTruthy();
-    return result;
-  }
-  await post("/login", { form: { username: process.env.PILOT_USERNAME, password: process.env.PILOT_PASSWORD } });
-  const { code } = await (await post("/api/v1/invites")).json();
-  await post("/logout");
   await page.goto(origin);
-  await page.getByText("Sign up with invitation").click();
+  await page.locator("#sign-in").getByRole("button", {name:"Create account"}).click();
   const signup = page.locator("#registration");
   await signup.getByLabel("Email").fill(email);
-  await signup.getByLabel("Invitation code").fill(code);
+  await signup.getByLabel("Choose a username").fill(username);
   await signup.getByLabel("Password").fill(password);
   await signup.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByRole("status")).toContainText("Check your email");
@@ -35,7 +27,7 @@ test("verifies an invitation, renews access and deletes the participant", async 
   await page.goto(Text.match(/https?:[^\s]+#verify=[\w-]+/)[0]);
   await page.getByRole("button", { name: "Verify email" }).click();
   await expect(page.getByRole("status")).toContainText("Email verified");
-  await page.getByLabel("Username").fill(email);
+  await page.locator("#sign-in").getByLabel("Username or email", {exact:true}).fill(username);
   await page.locator("#sign-in").getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByText("Account security")).toBeVisible();
@@ -55,7 +47,7 @@ test("renders the heading and sign-in without JavaScript", async ({ browser }) =
     const page = await context.newPage();
     await page.goto("http://localhost:8080");
     await expect(page.getByRole("heading", { name: "NutriTrack AI" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Pilot sign-in" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   } finally {
     await context.close();
   }
@@ -63,7 +55,7 @@ test("renders the heading and sign-in without JavaScript", async ({ browser }) =
 
 test("pairs an unsigned phone, receives one photo, and rejects redemption replay", async ({ browser, page }) => {
   await page.goto("http://localhost:8080");
-  await page.getByLabel("Username").fill(process.env.PILOT_USERNAME);
+  await page.locator("#sign-in").getByLabel("Username or email", {exact:true}).fill(process.env.PILOT_USERNAME);
   await page.locator("#sign-in").getByLabel("Password").fill(process.env.PILOT_PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.getByText("Use your phone camera", { exact: true }).click();
@@ -134,7 +126,7 @@ test("confirms a photo draft, records fitness, and keeps user data out of offlin
     json: { name: "Example spread", kcalPer100: 500, proteinPer100: 5, carbsPer100: 50, fatPer100: 30 },
   }));
   await page.goto("http://localhost:8080");
-  await page.getByLabel("Username").fill(process.env.PILOT_USERNAME);
+  await page.locator("#sign-in").getByLabel("Username or email", {exact:true}).fill(process.env.PILOT_USERNAME);
   await page.locator("#sign-in").getByLabel("Password").fill(process.env.PILOT_PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
 
@@ -185,7 +177,7 @@ test("confirms a photo draft, records fitness, and keeps user data out of offlin
   });
   expect(cachedPaths).toEqual(["/offline.html"]);
   await page.getByRole("button", { name: "Sign out" }).click();
-  await expect(page.getByRole("heading", { name: "Pilot sign-in" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   await context.setOffline(true);
   await page.reload();
   await expect(page.getByRole("heading", { name: "You're offline" })).toBeVisible();

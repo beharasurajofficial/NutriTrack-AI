@@ -8,7 +8,7 @@ The original design mentions Spring AI in Java. The implementation uses Boto3 in
 
 ## Authentication
 
-The pilot requires an invitation and a verified email for new participants. The Java backend issues short-lived JWTs and rotates opaque hashed refresh tokens. Sessions are checked against PostgreSQL for revocation. CSRF uses a separate server-side session. The AWS instance role sends transactional verification and recovery messages through SES.
+Registration is public. New participants choose a case-insensitive unique username and verify their email. The Java backend issues short-lived JWTs and rotates opaque hashed refresh tokens. Sessions are checked against PostgreSQL for revocation. CSRF uses a separate server-side session. The AWS instance role sends transactional verification and recovery messages through SES, with production access granted.
 
 ## Nutrition and retention
 

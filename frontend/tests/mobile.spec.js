@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 
 test("mobile WebKit can sign in, receive a QR capture and review a draft", async ({ page, browser }) => {
   await page.goto("http://localhost:8080");
-  await page.getByLabel("Username").fill(process.env.PILOT_USERNAME);
+  await page.locator("#sign-in").getByLabel("Username or email", {exact:true}).fill(process.env.PILOT_USERNAME);
   await page.locator("#sign-in").getByLabel("Password", { exact: true }).fill(process.env.PILOT_PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.getByText("Use your phone camera", { exact: true }).click();
@@ -23,5 +23,5 @@ test("mobile WebKit can sign in, receive a QR capture and review a draft", async
     await phone.close();
   }
   await page.getByRole("button", {name:"Sign out"}).click();
-  await expect(page.getByRole("heading", {name:"Pilot sign-in"})).toBeVisible();
+  await expect(page.getByRole("heading", {name:"Sign in"})).toBeVisible();
 });

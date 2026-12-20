@@ -163,24 +163,30 @@ def auth_post(action, data, expected=204):
 
 def check_accounts(operator_login):
     headers = {**csrf(), "Content-Type": "application/json"}
-    code = request("/api/v1/invites", "POST", headers=headers)["code"]
     owner_entry = {"id": str(uuid.uuid4()), "date": DAY, "name": "Operator-only meal", "kcal": 100}
     request(MEALS, "POST", json.dumps(owner_entry).encode(), headers=headers)
     request("/logout", "POST", expected=204, headers=csrf())
     email = f"pilot-{uuid.uuid4().hex}@example.test"
     password = uuid.uuid4().hex
-    registration = json.dumps({"email": email, "password": password, "code": code}).encode()
+    username = "nt_" + uuid.uuid4().hex[:20]
+    registration = json.dumps({"email": email, "password": password, "username": username}).encode()
     headers = {**csrf(), "Content-Type": "application/json"}
     request("/api/v1/auth/register", "POST", registration, 201, headers)
-    request("/api/v1/auth/register", "POST", registration, 400, headers)
+    request("/api/v1/auth/register", "POST", registration, 409, headers)
+    request("/api/v1/auth/register", "POST", json.dumps({
+        "email": uuid.uuid4().hex+"@example.test", "password": password, "username": username.upper()
+    }).encode(), 409, headers)
+    request("/api/v1/auth/register", "POST", json.dumps({
+        "email":email, "password":password, "username":"other_"+uuid.uuid4().hex[:10]
+    }).encode(),409,headers)
     login_user(email, password, 401)
     token = mail_token(email, "verify")
     auth_post("verify", {"token": token})
     auth_post("verify", {"token": token}, 400)
     request("/login", "POST", urllib.parse.urlencode({
-        "username": email.upper(), "password": password
+        "username": username.upper(), "password": password
     }).encode(), 204, {**csrf(), "Content-Type": "application/x-www-form-urlencoded"})
-    assert request("/api/v1/account") == {"operator": False}
+    assert request("/api/v1/account") == {"operator": False,"username":username}
     refresh = next(cookie for cookie in COOKIES if cookie.name == "nt_refresh")
     assert refresh.has_nonstandard_attr("HttpOnly")
     request("/api/v1/auth/refresh", "POST", expected=403)
@@ -192,7 +198,7 @@ def check_accounts(operator_login):
     login_user(email, password)
     assert request(MEALS + "?date=" + DAY) == []
     request(MEALS + "/" + owner_entry["id"], "DELETE", expected=404, headers=csrf())
-    request("/api/v1/invites", "POST", expected=403, headers=csrf())
+    request("/api/v1/invites", "POST", expected=404, headers=csrf())
     profile = {"displayName": "Pilot participant", "timeZone": "Asia/Kolkata", "dailyKcal": 2000}
     headers = {**csrf(), "Content-Type": "application/json"}
     assert request("/api/v1/profile", "PUT", json.dumps(profile).encode(), headers=headers) == profile
@@ -205,7 +211,7 @@ def check_accounts(operator_login):
     exported = request("/api/v1/account/export")
     assert exported["account"] == email and exported["profile"] == profile
     assert exported["meals"] == []
-    assert set(exported) == {"version", "account", "accountId", "profile", "nutritionGoals", "nutritionGoalHistory", "calorieTargetHistory", "meals", "mealItems", "workouts", "workoutExercises", "weights", "activity"}
+    assert set(exported) == {"version", "account", "accountId", "username", "profile", "nutritionGoals", "nutritionGoalHistory", "calorieTargetHistory", "meals", "mealItems", "workouts", "workoutExercises", "weights", "activity"}
     new_password = uuid.uuid4().hex
     request("/api/v1/account/password", "POST", json.dumps({"currentPassword": "wrong-password", "newPassword": new_password}).encode(), 400, headers)
     request("/api/v1/account/password", "POST", json.dumps({"currentPassword": password, "newPassword": new_password}).encode(), 204, headers)
@@ -226,9 +232,10 @@ def check_accounts(operator_login):
                 json.dumps({"currentPassword": supplied, "confirmation": "DELETE"}).encode(), status,
                 {**csrf(), "Content-Type": "application/json"})
     login_user(email, replacement, 401)
-    for _ in range(4):
-        login_user(email, replacement, 401)
-    login_user(email, replacement, 429)
+    unknown = "unknown_"+uuid.uuid4().hex[:16]
+    for _ in range(12):
+        login_user(unknown,replacement,401)
+    login_user(unknown,replacement,429)
     request("/login", "POST", operator_login, 204, {
         **csrf(), "Content-Type": "application/x-www-form-urlencoded"
     })

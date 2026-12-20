@@ -64,8 +64,8 @@ registration.querySelector("form")!.addEventListener("submit", (event) => handle
   try {
     await create("/api/v1/auth/register", Object.fromEntries(data));
   } catch (failure) {
-    if (failure instanceof Error && 'status' in failure && failure.status === 400) throw new Error("Check the invitation code and password requirements.");
-    if (failure instanceof Error && 'status' in failure && failure.status === 409) throw new Error("This email already has a pilot account.");
+    if (failure instanceof Error && 'status' in failure && failure.status === 400) throw new Error("Check your email, username and password requirements.");
+    if (failure instanceof Error && 'status' in failure && failure.status === 409) throw new Error("That email or username is already registered.");
     throw failure;
   }
   form.reset();

@@ -64,6 +64,7 @@ class AuthenticationController {
     public void cleanup() {
         db.sql("DELETE FROM auth_sessions WHERE expires_at<=now()").update();
         db.sql("DELETE FROM auth_links WHERE expires_at<=now()").update();
+        db.sql("DELETE FROM pilot_owners WHERE owner IN (SELECT email FROM pilot_accounts WHERE NOT verified AND registered_at<=now()-interval '24 hours' FOR UPDATE SKIP LOCKED)").update();
         db.sql("DELETE FROM auth_limits WHERE until_at<=now()").update();
         db.sql("DELETE FROM auth_events WHERE occurred_at<now()-interval '30 days'").update();
     }
@@ -92,7 +93,14 @@ class AuthenticationController {
         String password = Objects.toString(request.getParameter("password"), "");
         validatePassword(password);
         boolean admin = name.equals(operator);
-        String owner = admin ? operator : email(name);
+        String owner = admin ? operator : name.contains("@") ? email(name) :
+            db.sql("SELECT email FROM pilot_accounts WHERE username=:username").param("username",email(name))
+                .query(String.class).optional().orElse(email(name));
+        if (!admin && !AuthFilter.allow(db,"login-account|"+owner,12)) {
+            response.setHeader("Retry-After","600");
+            response.setStatus(429);
+            return;
+        }
         String hash = admin ? operatorHash : lock(owner);
         boolean valid = passwords.matches(password, hash == null ? operatorHash : hash);
         if (hash == null || !valid || (!admin && !db.sql("SELECT verified FROM pilot_accounts WHERE email=:email")
@@ -127,12 +135,12 @@ class AuthenticationController {
     void register(@Valid @RequestBody AccountController.Registration input) {
         String owner = email(input.email());
         validatePassword(input.password());
-        if (owner.equalsIgnoreCase(operator) || db.sql("DELETE FROM pilot_invites WHERE token_hash=:hash AND expires_at>now()")
-                .param("hash", AccountController.hash(input.code().strip())).update() != 1) {
+        String username=email(input.username());
+        if (owner.equalsIgnoreCase(operator) || username.equalsIgnoreCase(operator)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST);
         }
-        if (db.sql("INSERT INTO pilot_accounts(email,password_hash) VALUES (:email,:hash) ON CONFLICT DO NOTHING")
-                .param("email", owner).param("hash", passwords.encode(input.password())).update() == 0) {
+        if (db.sql("INSERT INTO pilot_accounts(email,password_hash,username) VALUES (:email,:hash,:username) ON CONFLICT DO NOTHING")
+                .param("email", owner).param("hash", passwords.encode(input.password())).param("username",username).update() == 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT);
         }
         if (db.sql("INSERT INTO pilot_owners SELECT email,account_id FROM pilot_accounts WHERE email=:owner ON CONFLICT DO NOTHING")

@@ -20,14 +20,15 @@ class SecurityConfiguration {
 
     @Bean
     SecurityFilterChain pilotSecurity(HttpSecurity http, AuthTokens tokens, JdbcClient db,
-        @org.springframework.beans.factory.annotation.Value("${PILOT_OPENAPI_ENABLED:false}") boolean openApi) throws Exception {
+        @org.springframework.beans.factory.annotation.Value("${PILOT_OPENAPI_ENABLED:false}") boolean openApi,
+        @org.springframework.beans.factory.annotation.Value("${PILOT_TRUSTED_PROXY_IP:}") String trustedProxy) throws Exception {
         http.securityContext(context -> context.securityContextRepository(
                 new org.springframework.security.web.context.NullSecurityContextRepository()))
             .sessionManagement(session -> session.disable())
             .csrf(csrf -> csrf.csrfTokenRepository(new org.springframework.security.web.csrf.HttpSessionCsrfTokenRepository()))
             .requestCache(cache -> cache.disable())
             .logout(logout -> logout.disable())
-            .addFilterBefore(new AuthFilter(tokens, db),
+            .addFilterBefore(new AuthFilter(tokens, db, trustedProxy),
                 org.springframework.security.web.authentication.AnonymousAuthenticationFilter.class)
             .authorizeHttpRequests(requests -> {
                 if (openApi) requests.requestMatchers("/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**").permitAll();

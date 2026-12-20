@@ -27,6 +27,7 @@ services:
       SPRING_CONFIG_IMPORT: configtree:/run/secrets/
       PILOT_USERNAME: ${PILOT_USERNAME:-pilot}
       PILOT_SECURE_COOKIE: "true"
+      PILOT_TRUSTED_PROXY_IP: ${PILOT_TRUSTED_PROXY_IP:-172.21.0.1}
       AUTH_ORIGIN: ${AUTH_ORIGIN:-https://nutritrack.100-61-193-138.sslip.io}
       PILOT_MEDIA_BUCKET: ${PILOT_MEDIA_BUCKET:-}
       AUTH_FROM: ${AUTH_FROM:-beharasurajofficial@gmail.com}

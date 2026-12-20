@@ -12,10 +12,12 @@ import org.springframework.web.filter.OncePerRequestFilter;
 final class AuthFilter extends OncePerRequestFilter {
     private final AuthTokens tokens;
     private final JdbcClient db;
+    private final String trustedProxy;
 
-    AuthFilter(AuthTokens tokens, JdbcClient db) {
+    AuthFilter(AuthTokens tokens, JdbcClient db, String trustedProxy) {
         this.tokens = tokens;
         this.db = db;
+        this.trustedProxy=trustedProxy;
     }
 
     static boolean allow(JdbcClient db, String key, int limit) {
@@ -28,6 +30,20 @@ final class AuthFilter extends OncePerRequestFilter {
             """).param("key", AccountController.hash(key)).param("limit", limit).update() == 1;
     }
 
+    String clientAddress(HttpServletRequest request) {
+        String peer=request.getRemoteAddr();
+        if (!peer.equals(trustedProxy) && !peer.equals("::ffff:"+trustedProxy)) return peer;
+        String forwarded=request.getHeader("X-Forwarded-For");
+        if (forwarded==null || forwarded.length()>256) return peer;
+        String address=forwarded.substring(forwarded.lastIndexOf(',')+1).strip();
+        if (!(address.matches("[0-9]{1,3}(\\.[0-9]{1,3}){3}") || address.contains(":") && address.matches("[0-9a-fA-F:.]{1,45}"))) return peer;
+        try {
+            return java.net.InetAddress.getByName(address).getHostAddress();
+        } catch (java.net.UnknownHostException invalid) {
+            return peer;
+        }
+    }
+
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
@@ -35,7 +51,7 @@ final class AuthFilter extends OncePerRequestFilter {
         if ("POST".equals(request.getMethod()) && (path.equals("/login") || path.startsWith("/api/v1/auth/")
                 || path.equals("/api/v1/capture-sessions") || path.startsWith("/api/v1/capture/") || path.startsWith("/api/v1/account")
                 || path.equals("/api/v1/analyses"))) {
-            boolean allowed = allow(db, path + "|" + request.getRemoteAddr(), 120);
+            boolean allowed = allow(db, path + "|" + clientAddress(request), path.equals("/api/v1/auth/register") ? 20 : 120);
             if (allowed && path.equals("/login")) {
                 String user = Objects.toString(request.getParameter("username"), "").strip().toLowerCase(Locale.ROOT);
                 allowed = allow(db, "login|" + user, 12);

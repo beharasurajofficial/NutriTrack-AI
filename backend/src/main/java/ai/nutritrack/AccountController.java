@@ -6,11 +6,8 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.Principal;
-import java.security.SecureRandom;
 import java.time.ZoneId;
-import java.util.Base64;
 import java.util.HexFormat;
-import java.util.Locale;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Value;
@@ -29,7 +26,6 @@ import org.springframework.web.server.ResponseStatusException;
 class AccountController {
     private final JdbcClient database;
     private final String operator;
-    private final SecureRandom random = new SecureRandom();
 
     AccountController(JdbcClient database,
                       @Value("${PILOT_USERNAME}") String operator) {
@@ -39,7 +35,10 @@ class AccountController {
 
     @GetMapping("/account")
     Account account(Principal principal) {
-        return new Account(principal.getName().equals(operator));
+        boolean admin=principal.getName().equals(operator);
+        String username=admin?operator:database.sql("SELECT username FROM pilot_accounts WHERE email=:owner")
+            .param("owner",principal.getName()).query(String.class).single();
+        return new Account(admin,username);
     }
 
     @GetMapping("/session")
@@ -54,6 +53,7 @@ class AccountController {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("version", 1);
         data.put("account", owner);
+        data.put("username",account(principal).username());
         data.put("accountId", database.sql("SELECT account_id FROM pilot_owners WHERE owner=:owner").param("owner", owner).query(java.util.UUID.class).single());
         data.put("profile", profile(principal, null));
         data.put("nutritionGoals", database.sql("""
@@ -91,20 +91,6 @@ class AccountController {
             """).param("owner", owner).query().listOfRows());
         return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION,
             "attachment; filename=\"nutritrack-export.json\"").body(data);
-    }
-
-    @PostMapping("/invites")
-    Invite invite(Principal principal) {
-        if (!principal.getName().equals(operator)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN);
-        }
-        byte[] bytes = new byte[32];
-        random.nextBytes(bytes);
-        String code = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-        database.sql("DELETE FROM pilot_invites WHERE expires_at <= now()").update();
-        database.sql("INSERT INTO pilot_invites VALUES (:hash, now() + interval '24 hours')")
-            .param("hash", hash(code)).update();
-        return new Invite(code);
     }
 
     @GetMapping("/profile")
@@ -149,14 +135,13 @@ class AccountController {
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     void invalidInput() {}
 
-    record Account(boolean operator) {}
+    record Account(boolean operator, String username) {}
     record SessionStatus(boolean authenticated) {}
-    record Invite(String code) {}
     record PasswordChange(@NotBlank @Size(max=72) String currentPassword,
                           @NotBlank @Size(min=12,max=72) String newPassword) {}
     record Registration(@NotBlank @Email @Size(max=254) String email,
                         @NotBlank @Size(min=12, max=72) String password,
-                        @NotBlank @Size(max=64) String code) {}
+                        @NotBlank @Pattern(regexp="[A-Za-z0-9_]{3,32}") String username) {}
     record Profile(@NotBlank @Size(max=80) String displayName,
                    @NotBlank @Size(max=80) String timeZone,
                    @Min(1) @Max(10000) Integer dailyKcal) {}

@@ -13,13 +13,13 @@
       <h1>NutriTrack AI</h1>
       <p id="auth-status" class="notice" role="status" hidden></p>
       <section id="sign-in" class="card sign-in">
-        <h2>Pilot sign-in</h2>
+        <h2>Sign in</h2>
         <form method="post" action="/login">
-          <label>Username<input name="username" autocomplete="username" required></label>
+          <label>Username or email<input name="username" autocomplete="username" required></label>
           <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
           <button>Sign in</button>
         </form>
-        <button id="show-registration" class="secondary entry-toggle" type="button">Sign up with invitation</button>
+        <button id="show-registration" class="secondary entry-toggle" type="button">Create account</button>
         <details>
           <summary>Forgot password or need a verification link?</summary>
           <form id="mail-request" method="post">
@@ -37,10 +37,11 @@
         <a href="/">Return to sign-in</a>
       </section>
       <section id="registration" class="card sign-in" hidden>
-        <h2>Create pilot account</h2>
+        <h2>Create your account</h2>
         <form method="post" action="/api/v1/auth/register">
           <label>Email<input name="email" type="email" autocomplete="email" maxlength="254" required></label>
-          <label>Invitation code<input name="code" autocomplete="off" maxlength="64" required></label>
+          <label>Choose a username<input name="username" autocomplete="username" pattern="[A-Za-z0-9_]{3,32}" minlength="3" maxlength="32" required></label>
+          <p>Use 3–32 letters, digits or underscores. Usernames are case-insensitive.</p>
           <label>Password<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="72" required></label>
           <button>Create account</button>
         </form>
@@ -57,7 +58,7 @@
       </section>
       <details class="card">
         <summary>Privacy and data retention</summary>
-        <p>NutriTrack stores your account email, profile, goals, and meal, fitness and weight logs. The AI service sends meal descriptions or normalized photos and selected nutrition summaries to Amazon Bedrock using an APAC inference profile. Estimates require your review before saving.</p>
+        <p>NutriTrack stores your account email, profile, goals, and meal, fitness and weight logs. Unverified registrations expire after 24 hours. The AI service sends meal descriptions or normalized photos and selected nutrition summaries to Amazon Bedrock using an APAC inference profile. Estimates require your review before saving.</p>
         <p>Analysis drafts expire after 24 hours. The private media bucket has a 30-day lifecycle for any remaining photos. Signed photo links expire after two minutes. Account settings provide a data export and account deletion. Encrypted database backups expire after 90 days. Contact the pilot operator for access or retention questions.</p>
       </details>
       <noscript>Enable JavaScript to sign in and use your logs.</noscript>

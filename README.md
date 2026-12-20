@@ -1,7 +1,7 @@
 # NutriTrack AI
 
 The development pilot provides a same-origin React PWA with an operator account
-and invitation-only registration, Spring Security sessions and CSRF protection, and
+and public email registration with unique usernames, Spring Security JWT sessions and CSRF protection, and
 PostgreSQL-backed meal, workout, and body-weight logs. Use synthetic data until
 the pilot release checks are complete.
 
@@ -63,11 +63,7 @@ The read-only nutrition assistant explains assisted summaries of logged
 intake, macros, estimated balance, and the seven-day pattern when Bedrock
 is enabled. It uses the same account-scoped daily AI quota as photo analysis.
 
-The operator can generate a one-time signup code under **Profile and daily
-calorie target**. Share it privately with the intended tester. Participants
-select **Sign up with invitation** and create their own email/password login.
-Invitation codes expire after 24 hours and each account has its own logs and
-profile. Keep the operator username stable so its existing logs stay accessible.
+Select **Create account**, enter an email, choose a unique username, and create a password. Verify the email before signing in. Sign in using either username or email. Existing participants receive migrated usernames and can continue signing in with their email.
 
 ## Verification and AWS
 
@@ -79,7 +75,7 @@ CloudWatch and encrypted S3 storage in ap-south-1.
 New participants verify their email using SES. The development environment uses
 Mailpit. Access uses secure 10-minute JWT cookies and 14-day rotating refresh
 tokens. Password recovery and changes revoke account sessions. Account export
-and deletion are available in the dashboard. Registration stays invitation-only.
+and deletion are available in the dashboard. Registration is open, with email verification and rate limits.
 
 Meal analysis jobs persist their state across restarts, use a bounded scheduled
 worker, and expire after 24 hours. Python normalizes uploaded images and
@@ -95,9 +91,8 @@ image configuration if startup verification fails.
 
 ## Public release gates
 
-SES production access and a verified sending identity are required for general
-email delivery. Confirm operational alarm delivery,
+AWS SES production access has been granted and the sending identity is verified. Confirm operational alarm delivery,
 security scans, physical iPhone Safari testing and a consented weighed-meal
-evaluation. The pilot remains private and invitation-based.
+evaluation. Public email registration is enabled; access to account data requires authentication.
 
 The runtime uses TypeScript, multi-item meals and effective-dated nutrition targets. The AI service includes an evaluation harness. For the remaining deployment and validation requirements, see documentation/architecture.md and infrastructure/MUMBAI.md.

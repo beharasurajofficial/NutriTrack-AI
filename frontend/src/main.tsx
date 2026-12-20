@@ -44,17 +44,16 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
   const [captureType, setCaptureType] = useState("file");
   const [cameraPhoto, setCameraPhoto] = useState<File | null>(null);
   const [description, setDescription] = useState("");
-  const [account, setAccount] = useState<{operator: boolean} | null>(null);
+  const [account, setAccount] = useState<{operator: boolean; username: string} | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [goals, setGoals] = useState<Goals | null>(null);
-  const [invite, setInvite] = useState("");
   const [notice, setNotice] = useState("");
   const pending = useRef<Record<string,{signature: string; id: string}>>({});
 
   useEffect(() => {
     const controller = new AbortController();
     const options = { signal: controller.signal };
-    request<{operator: boolean}>(api + "/account", options)
+    request<{operator: boolean; username: string}>(api + "/account", options)
       .then(identity => {
         if (controller.signal.aborted) return;
         setAccount(identity);
@@ -242,12 +241,7 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
             defaultValue={profile.dailyKcal ?? ""} /></label>
           <button disabled={busy}>Save profile</button>
         </form>
-        {account?.operator && <div className="entry">
-          <button className="secondary" disabled={busy} onClick={() => run(async () => {
-            setInvite((await write<{code: string}>(api + "/invites")).code);
-          })}>Generate one-time signup code</button>
-          {invite && <label>Invitation code (expires in 24 hours)<input value={invite} readOnly /></label>}
-        </div>}
+        {account && <p>Username: {account.username}</p>}
       </details>}
       {goals && <NutritionSettings key={date + JSON.stringify(goals)} goals={goals} busy={busy} onSave={(values) => run(async () => {
         const saved = await write<Goals>(api + "/goals?" + new URLSearchParams({ date }), {
