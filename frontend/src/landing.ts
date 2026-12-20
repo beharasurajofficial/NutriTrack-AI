@@ -20,6 +20,7 @@ function showSignIn(message = "") {
   unmountDashboard?.();
   unmountDashboard = undefined;
   dashboard.hidden = true;
+  document.getElementById("header-contact")!.hidden = false;
   welcome.hidden = false;
   authColumn.hidden = false;
   registration.hidden = true;
@@ -36,6 +37,7 @@ async function showDashboard() {
   try {
     const { mountDashboard } = await import("./main");
     dashboard.hidden = false;
+    document.getElementById("header-contact")!.hidden = true;
     authColumn.hidden = true;
     unmountDashboard = mountDashboard(dashboard, showSignIn);
     showStatus("");

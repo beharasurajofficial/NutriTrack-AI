@@ -188,6 +188,9 @@ def check_accounts(operator_login):
         "username": username.upper(), "password": password
     }).encode(), 204, {**csrf(), "Content-Type": "application/x-www-form-urlencoded"})
     assert request("/api/v1/account") == {"operator": False,"username":username}
+    streak = request("/api/v1/account/streak", "POST", headers=csrf())
+    assert streak["currentDays"] == streak["bestDays"] == streak["totalDays"] == 1
+    assert request("/api/v1/account/streak", "POST", headers=csrf()) == streak
     refresh = next(cookie for cookie in COOKIES if cookie.name == "nt_refresh")
     assert refresh.has_nonstandard_attr("HttpOnly")
     request("/api/v1/auth/refresh", "POST", expected=403)
@@ -215,7 +218,8 @@ def check_accounts(operator_login):
     exported = request("/api/v1/account/export")
     assert exported["account"] == email and exported["profile"] == profile
     assert exported["meals"] == []
-    assert set(exported) == {"version", "account", "accountId", "username", "profile", "nutritionGoals", "nutritionGoalHistory", "calorieTargetHistory", "meals", "mealItems", "workouts", "workoutExercises", "weights", "activity"}
+    assert len(exported["loginDays"]) == 1
+    assert set(exported) == {"version", "account", "accountId", "username", "profile", "nutritionGoals", "nutritionGoalHistory", "calorieTargetHistory", "meals", "mealItems", "workouts", "workoutExercises", "weights", "activity", "loginDays"}
     new_password = uuid.uuid4().hex
     request("/api/v1/account/password", "POST", json.dumps({"currentPassword": "wrong-password", "newPassword": new_password}).encode(), 400, headers)
     request("/api/v1/account/password", "POST", json.dumps({"currentPassword": password, "newPassword": new_password}).encode(), 204, headers)

@@ -6,6 +6,9 @@ test("mobile WebKit can sign in, receive a QR capture and review a draft", async
   await page.locator("#sign-in").getByLabel("Username or email", {exact:true}).fill(process.env.PILOT_USERNAME);
   await page.locator("#sign-in").getByLabel("Password", { exact: true }).fill(process.env.PILOT_PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByRole("button", {name:"Log meals",exact:true}).click();
+  await page.getByRole("button", {name:"Camera Capture a meal"}).click();
+  await page.getByRole("button", {name:"Phone via temporary QR code"}).click();
   await page.getByText("Use your phone camera", { exact: true }).click();
   await page.getByRole("button", { name: "Create phone capture code" }).click();
   const link = page.getByRole("link", { name: "Open phone capture link" });
@@ -22,6 +25,7 @@ test("mobile WebKit can sign in, receive a QR capture and review a draft", async
   } finally {
     await phone.close();
   }
+  await page.locator(".profile-menu > summary").click();
   await page.getByRole("button", {name:"Sign out"}).click();
   await expect(page.getByRole("heading", {name:"Sign in"})).toBeVisible();
 });

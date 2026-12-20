@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { createPortal } from "react-dom";
 import { create, request, write } from "./api";
 import { BarcodeLookup, VoiceDescription, LiveCamera } from "./CaptureTools";
 import { NutritionAssistant, NutritionSettings, NutritionSummary } from "./Nutrition";
@@ -58,7 +59,34 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
   const [macros, setMacros] = useState<Partial<Record<MacroKey, string | number>>>({});
   const [editingMeal, setEditingMeal] = useState<string | null>(null);
   const [provenance, setProvenance] = useState<Provenance>({});
-  const [captureType, setCaptureType] = useState("file");
+  const [captureType, setCaptureType] = useState("description");
+  const [logOpen, setLogOpen] = useState(false);
+  const [streak, setStreak] = useState<{currentDays:number; bestDays:number; totalDays:number} | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    const record = () => {
+      if (document.visibilityState === "hidden") return;
+      write<{currentDays:number; bestDays:number; totalDays:number}>(api + "/account/streak", {signal:controller.signal})
+        .then(value => { if (!controller.signal.aborted) setStreak(value); })
+        .catch(failure => { if (!controller.signal.aborted && failure.status === 401) onSignInRequired(failure.message); });
+    };
+    record();
+    document.addEventListener("visibilitychange", record);
+    const timer = window.setInterval(record, 60 * 60 * 1000);
+    return () => {controller.abort(); document.removeEventListener("visibilitychange", record); window.clearInterval(timer);};
+  }, [onSignInRequired]);
+  useEffect(() => {
+    const closeOutside = (event: PointerEvent) => {
+      const panel = document.querySelector<HTMLDetailsElement>(".profile-menu");
+      if (panel?.open && event.target instanceof Node && !panel.contains(event.target)) panel.open = false;
+    };
+    document.addEventListener("pointerdown", closeOutside);
+    return () => document.removeEventListener("pointerdown", closeOutside);
+  }, []);
+  function selectCapture(method: string) {
+    setCameraPhoto(null);
+    setCaptureType(method);
+  }
   const [cameraPhoto, setCameraPhoto] = useState<File | null>(null);
   const [description, setDescription] = useState("");
   const [account, setAccount] = useState<{operator: boolean; username: string} | null>(null);
@@ -178,6 +206,8 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
     useDraft(meal);
     setDraft(null);
     setEditingMeal(meal.id);
+    setCaptureType("manual");
+    setLogOpen(true);
   }
 
   async function submitMeal() {
@@ -200,21 +230,29 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
       await save("meals", values);
     }
     clearMealForm();
+    setLogOpen(false);
   }
   return <>
     <nav className="dashboard-nav" aria-label="Main menu">
       <button type="button" aria-pressed={menu === "nutrition"} onClick={() => { setMenu("nutrition"); sessionStorage.setItem("nutritrack-menu", "nutrition"); }}>Nutrition</button>
       <button type="button" aria-pressed={menu === "fitness"} onClick={() => { setMenu("fitness"); sessionStorage.setItem("nutritrack-menu", "fitness"); }}>Fitness</button>
     </nav>
-    <div className="dashboard-actions">
+    {createPortal(<div className="header-account">
+      {streak && <div className="streak-badge" title={streak.bestDays + " day best · " + streak.totalDays + " total login days"}>
+        <span className="streak-symbol" aria-hidden="true">✦</span><span><strong>{streak.currentDays} day streak</strong><small>{streak.currentDays >= 30 ? "30-day milestone" : streak.currentDays >= 7 ? "7-day milestone" : "Keep showing up"}</small></span>
+      </div>}
+      <details className="profile-menu" onKeyDown={event => { if (event.key === "Escape") { event.currentTarget.open = false; event.currentTarget.querySelector("summary")?.focus(); } }}>
+        <summary aria-label="Profile menu"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 21v-2.5a7.5 7.5 0 0 1 15 0V21"/></svg></summary>
+        <div className="profile-panel">
+          <div className="profile-heading"><strong>{profile?.displayName || account?.username || "Your account"}</strong>{account && <span>@{account.username}</span>}</div>
+          {streak && <div className="streak-detail"><strong>{streak.currentDays} consecutive login days</strong><span>Personal best {streak.bestDays} · {streak.totalDays} days total</span><progress max={streak.currentDays >= 30 ? 100 : streak.currentDays >= 7 ? 30 : 7} value={streak.currentDays} aria-label="Next streak milestone" /></div>}
+    <div className="profile-menu-actions">
       <a href="/api/v1/account/export">Export my data</a>
       <button className="secondary" disabled={busy} onClick={() => run(async () => {
         await write("/logout");
         onSignInRequired();
       })}>Sign out</button>
     </div>
-    {error && <p role="alert" className="notice">{error}</p>}
-    {notice && <p role="status" className="notice">{notice}</p>}
       {account && !account.operator && <details className="card">
         <summary>Account security</summary>
         <form className="entry" onSubmit={(event) => submit(event, async (data, form) => {
@@ -241,7 +279,7 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
           </form>
         </details>
       </details>}
-      {profile && <details key={date + JSON.stringify(profile)} className="card profile-card" open={!profile.displayName}>
+      {profile && <details key={date + JSON.stringify(profile)} className="card profile-card">
         <summary>Profile and daily calorie target</summary>
         <form className="entry" onSubmit={(event) => submit(event, async (data) => {
           const target = String(data.get("dailyKcal"));
@@ -264,7 +302,7 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
         </form>
         {account && <p>Username: {account.username}</p>}
       </details>}
-      {menu === "nutrition" && goals && <NutritionSettings key={date + JSON.stringify(goals)} goals={goals} busy={busy} onSave={(values) => run(async () => {
+      {goals && <NutritionSettings key={date + JSON.stringify(goals)} goals={goals} busy={busy} onSave={(values) => run(async () => {
         const saved = await write<Goals>(api + "/goals?" + new URLSearchParams({ date }), {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
@@ -274,16 +312,36 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
         setRefresh((count) => count + 1);
         setNotice("Nutrition settings saved.");
       })} />}
+        </div>
+      </details>
+    </div>, document.getElementById("profile-menu-host")!)}
+    {error && <p role="alert" className="notice">{error}</p>}
+    {notice && <p role="status" className="notice">{notice}</p>}
       <label className="date">Log date<input type="date" value={date} required disabled={busy}
         onChange={(event) => setDate(event.target.value)} /></label>
       <div className="workspace-grid">
-        <section className="card" hidden={menu !== "nutrition"}>
-          <h2>Meals</h2>
-          <NutritionSummary result={displayed?.nutrition} />
-          <NutritionAssistant key={date} date={date} disabled={busy} onSessionExpired={onSignInRequired} />
+        <section className="nutrition-workspace" hidden={menu !== "nutrition"}>
+          <div className="section-heading"><div><p className="form-eyebrow">YOUR DAILY NUTRITION</p><h2>Meals</h2></div><button type="button" className={logOpen ? "secondary" : ""} disabled={busy} onClick={() => setLogOpen(!logOpen)}>{logOpen ? "Back to overview" : "Log meals"}</button></div>
+          <div className="nutrition-overview" hidden={logOpen}>
+            <section className="card overview-card"><h3>Daily nutrition</h3><NutritionSummary result={displayed?.nutrition} /></section>
+            <section className="card overview-card"><h3>Nutrition assistant</h3><NutritionAssistant key={date} date={date} disabled={busy} onSessionExpired={onSignInRequired} /></section>
+          </div>
+          {logOpen && menu === "nutrition" && <div className="meal-entry-workspace">
+            <section className="card"><h3>Log meals</h3><p className="muted">Choose how to add your food.</p>
+              <div className="capture-methods" aria-label="Meal entry methods">
+                {[[ "description", "Describe or dictate", "Text and voice"], ["file", "Upload photo", "Choose an image"], ["camera", "Camera", "Capture a meal"], ["barcode", "Barcode", "Packaged food"], ["catalog", "Food catalog", "Search ingredients"], ["manual", "Manual entry", "Enter values"]].map(([method,title,subtitle]) =>
+                  <button key={method} type="button" disabled={busy} aria-pressed={method === "camera" ? ["camera","device","phone"].includes(captureType) : captureType === method} onClick={() => selectCapture(method)}><strong>{title}</strong><small>{subtitle}</small></button>)}
+              </div>
+              {["camera","device","phone"].includes(captureType) && <div className="camera-methods">
+                <button type="button" className="secondary" aria-pressed={captureType === "device"} onClick={() => selectCapture("device")} disabled={busy}>Camera on this device</button>
+                <button type="button" className="secondary" aria-pressed={captureType === "phone"} onClick={() => selectCapture("phone")} disabled={busy}>Phone via temporary QR code</button>
+              </div>}
+            </section>
+          <section className="card capture-panel" hidden={["camera","manual","barcode","catalog","phone"].includes(captureType)}>
+            <h3>{captureType === "file" ? "Upload a meal photo" : captureType === "device" ? "Camera on this device" : "Describe your meal"}</h3>
           <form onSubmit={(event) => submit(event, async (data) => {
             const input = new FormData();
-            const description = String(data.get("description")).trim();
+            const description = String(data.get("description") ?? "").trim();
             const selectedPhoto = data.get("photo");
             const photo = cameraPhoto ?? (selectedPhoto instanceof File ? selectedPhoto : null);
             if (!description && !photo?.size) throw new Error("Enter a meal description or choose a photo.");
@@ -301,18 +359,18 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
             useDraft(job.draft);
             if (job.photoAvailable) setPhotoJob(id);
           })}>
-            <VoiceDescription value={description} onChange={setDescription} disabled={busy} />
-            <label>Photo input<select value={captureType} onChange={(event) => { setCaptureType(event.target.value); setCameraPhoto(null); }}>
-              <option value="file">Choose photo</option><option value="camera">Use camera</option>
-            </select></label>
-            <label>Meal photo<input key={captureType} name="photo" type="file" accept="image/jpeg,image/png"
-              capture={captureType === "camera" ? "environment" : undefined} onChange={() => setCameraPhoto(null)} /></label>
-            {captureType === "camera" && <LiveCamera disabled={busy} onPhoto={setCameraPhoto} />}
+            {captureType === "description" && <VoiceDescription value={description} onChange={setDescription} disabled={busy} />}
+            {["file","device"].includes(captureType) && <label>Meal photo<input key={captureType} name="photo" type="file" accept="image/jpeg,image/png"
+              capture={captureType === "device" ? "environment" : undefined} onChange={() => setCameraPhoto(null)} /></label>}
+            {captureType === "device" && <LiveCamera disabled={busy} onPhoto={setCameraPhoto} />}
             <button className="secondary" disabled={busy}>Estimate meal</button>
           </form>
-          <BarcodeLookup disabled={busy} onDraft={useDraft} onSessionExpired={onSignInRequired} />
-          <FoodCatalog disabled={busy} onDraft={useDraft} onSessionExpired={onSignInRequired} />
-          <RemoteCapture disabled={busy} onDraft={useDraft} onSessionExpired={onSignInRequired} />
+          </section>
+          {captureType === "barcode" && <section className="card"><h3>Find packaged food</h3><BarcodeLookup disabled={busy} onDraft={useDraft} onSessionExpired={onSignInRequired} /></section>}
+          {captureType === "catalog" && <section className="card"><h3>Search food catalog</h3><FoodCatalog disabled={busy} onDraft={useDraft} onSessionExpired={onSignInRequired} /></section>}
+          <section className="card" hidden={captureType !== "phone"}><h3>Phone camera</h3><p className="muted">Generate a single-use link to capture from your phone.</p><RemoteCapture disabled={busy} onDraft={useDraft} onSessionExpired={onSignInRequired} /></section>
+          <section className="card meal-review" hidden={!draft && !editingMeal && captureType !== "manual"}>
+          <h3>{editingMeal ? "Edit meal" : draft ? "Review meal estimate" : "Enter a meal manually"}</h3>
           {draft && <p className="notice" role="status">{{
             manual: "Manual meal draft.",
             mock: "Demo draft. Enter your own calorie estimate.",
@@ -383,18 +441,26 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
               {items.length > 0 && <p>Meal totals are calculated from the items.</p>}
             </details>
             <button disabled={busy || !date}>{editingMeal ? "Save meal changes" : draft ? "Confirm meal" : "Add meal"}</button>
-            {editingMeal && <button type="button" className="secondary" onClick={clearMealForm} disabled={busy}>Cancel edit</button>}
+            {editingMeal && <button type="button" className="secondary" onClick={() => {clearMealForm(); setLogOpen(false);}} disabled={busy}>Cancel edit</button>}
           </form>
+          </section>
+          </div>}
+          <section className="card meal-history"><h3>Logged meals</h3>
+          {displayed?.meals.length === 0 && <p className="muted">No meals logged for this date.</p>}
           <LogList records={displayed?.meals} kind="meals" busy={busy} remove={remove} edit={editMeal}
             describe={(meal) => meal.name + " · " + meal.kcal + " kcal" + (meal.items ? " · " + meal.items.length + " items" : "")} />
+          </section>
         </section>
-        <section className="card" hidden={menu !== "fitness"}>
-          <h2>Fitness</h2>
+        <section className="fitness-workspace" hidden={menu !== "fitness"}>
+          <div className="section-heading"><div><p className="form-eyebrow">YOUR DAILY MOVEMENT</p><h2>Fitness</h2></div></div>
+          <section className="card fitness-overview"><h3>Activity summary</h3>
           <div className="fitness-summary">
             <div><span>Estimated active calories burned</span><strong>{displayed?.workouts.length && displayed.workouts.every(workout => workout.activeKcalEstimate != null) ? Math.round(displayed.workouts.reduce((sum, workout) => sum + (workout.activeKcalEstimate ?? 0), 0)) : displayed?.workouts.length ? "—" : 0} <small>kcal</small></strong></div>
             <div><span>Workout minutes</span><strong>{displayed?.workouts.reduce((sum, workout) => sum + workout.minutes, 0) ?? 0}</strong></div>
           </div>
           <p className="muted">Based on logged workouts, duration, intensity and your latest weight on or before this date. Add a weight below for calorie estimates. Sleep and step counts are tracked separately to avoid double counting.</p>
+          </section>
+          <div className="fitness-cards"><section className="card"><h3>Log a workout</h3>
           <form onSubmit={(event) => submit(event, async (data, form) => {
             const activity = String(data.get("activity")).trim();
             if (!activity) throw new Error("Enter an activity name.");
@@ -441,7 +507,9 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
               (workout.loadKg != null ? " · " + workout.loadKg + " kg" : "") +
               (workout.exercises?.length ? " · " + workout.exercises.map(exercise => exercise.name).join(", ") : "") +
               (workout.activeKcalEstimate != null ? " · " + Math.round(workout.activeKcalEstimate) + " active kcal estimated" : "")} />
-          <form className="entry" onSubmit={(event) => submit(event, async (data, form) => {
+          </section>
+          <section className="card"><h3>Weight tracking</h3>
+          <form onSubmit={(event) => submit(event, async (data, form) => {
             await save("weights", { kg: Number(data.get("kg")) });
             form.reset();
           })}>
@@ -451,8 +519,10 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
           <LogList records={displayed?.weights} kind="weights" busy={busy} remove={remove}
             describe={(weight) => weight.kg + " kg"} />
           <WeightTrend points={displayed?.weightTrend} />
-          <ActivityLog records={displayed?.activity} disabled={busy || !date}
-            onSave={values => run(() => save("activity", values))} onRemove={id => remove("activity", id)} />
+          </section>
+          <section className="card"><h3>Activity and recovery</h3><ActivityLog records={displayed?.activity} disabled={busy || !date}
+            onSave={values => run(() => save("activity", values))} onRemove={id => remove("activity", id)} /></section>
+          </div>
         </section>
       </div>
       <History key={date} selectedDate={date} disabled={busy || !date} onSessionExpired={onSignInRequired} />

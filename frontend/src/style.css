@@ -101,3 +101,71 @@ a { color:#235648; }
  .site-footer { grid-template-columns:1fr; }
  .dashboard-actions { flex-wrap:wrap; }
 }
+
+/* Dashboard navigation, account and daily workspace */
+:root { --dashboard-ink:#183630; --dashboard-accent:#276b5e; --dashboard-line:#d7e2dd; --dashboard-pale:#eef5f1; }
+.header-account { display:flex; align-items:center; gap:.85rem; }
+.streak-badge { display:flex; align-items:center; gap:.55rem; padding:.45rem .8rem; background:#fff4db; color:#744b11; border:1px solid #e6cc98; border-radius:2rem; white-space:nowrap; }
+.streak-badge strong,.streak-badge small { display:block; line-height:1.25; }
+.streak-badge strong { font-size:.84rem; }
+.streak-badge small { font-size:.68rem; }
+.streak-symbol { font-size:1.35rem; color:#aa691e; }
+.profile-menu { position:relative; }
+.profile-menu > summary { display:grid; place-items:center; width:2.8rem; height:2.8rem; background:#e1eee7; border:1px solid #b9cfc3; border-radius:50%; color:#254f45; cursor:pointer; list-style:none; }
+.profile-menu > summary::-webkit-details-marker { display:none; }
+.profile-menu > summary svg { width:1.5rem; height:1.5rem; }
+.profile-menu[open] > summary { background:#276b5e; color:white; }
+.profile-panel { position:absolute; right:0; top:calc(100% + .65rem); z-index:20; width:min(29rem,calc(100vw - 2rem)); max-height:calc(100dvh - 6rem); overflow:auto; padding:1.25rem; border:1px solid #d0dfd8; border-radius:1rem; background:#fff; box-shadow:0 12px 40px #18363024; }
+.profile-heading { display:grid; gap:.2rem; margin-bottom:.9rem; font-size:1.17rem; overflow-wrap:anywhere; }
+.profile-heading span { color:#52675e; font-size:.86rem; }
+.streak-detail { display:grid; gap:.35rem; padding:.8rem; background:#fff5df; border:1px solid #eddbb6; border-radius:.7rem; color:#684511; font-size:.85rem; }
+.streak-detail progress { width:100%; accent-color:#aa691e; height:.65rem; }
+.profile-menu-actions { display:flex; align-items:center; justify-content:space-between; gap:1rem; padding:1rem 0; }
+.profile-panel .card { margin:0 0 .65rem; padding:.85rem; box-shadow:none; border-radius:.65rem; }
+.profile-panel .card summary { cursor:pointer; font-size:.92rem; font-weight:650; }
+.profile-panel .entry { margin-top:.85rem; padding-top:.85rem; }
+.dashboard-nav { background:white; padding:.4rem; border:1px solid var(--dashboard-line); border-radius:.85rem; width:max-content; }
+.dashboard-nav button { min-width:8rem; border-radius:.55rem; padding:.65rem 1.1rem; }
+.dashboard-nav button[aria-pressed="true"] { color:white; background:var(--dashboard-accent); border:1px solid var(--dashboard-accent); }
+.section-heading { display:flex; align-items:center; justify-content:space-between; gap:1rem; margin:0 0 1rem; }
+.section-heading h2 { font-size:2rem; margin:0; letter-spacing:-.045em; }
+.section-heading .form-eyebrow { margin:0 0 .3rem; }
+.nutrition-overview { display:grid; grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); gap:1rem; align-items:start; }
+.nutrition-workspace,.fitness-workspace { min-width:0; }
+.overview-card h3,.meal-entry-workspace h3,.meal-history h3,.fitness-workspace h3 { font-size:1.14rem; margin:0 0 .85rem; letter-spacing:-.02em; }
+.overview-card .metric { font-size:clamp(1.5rem,3vw,2.35rem); color:var(--dashboard-accent); margin:.4rem 0; letter-spacing:-.045em; }
+.macro-totals { gap:.6rem; margin-top:1rem; }
+.macro-totals span { background:var(--dashboard-pale); border:1px solid var(--dashboard-line); padding:.65rem .8rem; border-radius:.6rem; font-weight:650; color:#254f45; }
+.meal-history { margin-top:1rem; }
+.meal-history li,.fitness-workspace li { border:1px solid var(--dashboard-line); background:#fbfdfb; padding:.8rem; border-radius:.65rem; }
+.meal-entry-workspace { display:grid; gap:1rem; }
+.capture-methods { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.65rem; }
+.capture-methods button { display:grid; gap:.35rem; text-align:left; padding:.85rem; min-height:4.3rem; color:var(--dashboard-ink); border:1px solid #bfd0c7; background:#fbfdfb; border-radius:.7rem; }
+.capture-methods button strong { font-size:.97rem; }
+.capture-methods button small { color:#52675e; font-weight:400; font-size:.82rem; }
+.capture-methods button[aria-pressed="true"] { border:2px solid var(--dashboard-accent); background:#e5f1e9; padding:calc(.85rem - 1px); }
+.camera-methods { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.65rem; padding-top:1rem; }
+.camera-methods button[aria-pressed="true"] { background:var(--dashboard-accent); color:white; }
+.capture-panel form,.meal-review form { max-width:42rem; }
+.fitness-cards { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); gap:1rem; align-items:start; margin-top:1rem; }
+.fitness-cards > .card:first-child { grid-row:span 2; }
+.fitness-overview .fitness-summary > div { background:#eef5f1; border:1px solid #d7e2dd; }
+@media(max-width:760px) {
+ .header-account { gap:.4rem; }
+ .streak-badge { gap:.3rem; padding:.35rem .5rem; }
+ .streak-badge small { display:none; }
+ .streak-badge strong { font-size:.72rem; }
+ .streak-symbol { font-size:1rem; }
+ .profile-menu > summary { width:2.45rem; height:2.45rem; }
+ .brand-link { gap:.4rem; }
+ .brand-mark { width:2.1rem; height:2.1rem; font-size:1.25rem; }
+ .brand-header h1 { font-size:1rem; }
+ .nutrition-overview,.fitness-cards { grid-template-columns:1fr; }
+ .fitness-cards > .card:first-child { grid-row:auto; }
+ .capture-methods { grid-template-columns:repeat(2,minmax(0,1fr)); }
+ .camera-methods { grid-template-columns:1fr; }
+ .section-heading h2 { font-size:1.65rem; }
+ .section-heading button { font-size:.92rem; padding:.55rem .75rem; }
+ .meal-history li,.fitness-workspace li { flex-wrap:wrap; }
+}
+#profile-menu-host:empty { display:none; }

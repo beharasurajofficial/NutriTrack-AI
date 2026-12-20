@@ -115,6 +115,7 @@ class AuthenticationController {
         if (request.getSession(false) != null) request.changeSessionId();
         tokens.start(owner, request, response);
         event(owner, "login");
+        LoginStreak.record(db, owner);
         response.setStatus(204);
     }
 

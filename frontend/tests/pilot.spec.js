@@ -30,9 +30,17 @@ test("registers a unique username, verifies email, renews access and deletes the
   await page.locator("#sign-in").getByLabel("Username or email", {exact:true}).fill(username);
   await page.locator("#sign-in").getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByText("1 day streak")).toBeVisible();
+  await expect(page.getByText("Account security")).toBeHidden();
+  await page.locator(".profile-menu > summary").click();
   await expect(page.getByText("Account security")).toBeVisible();
+  await expect(page.getByText("Profile and daily calorie target")).toBeVisible();
+  await expect(page.getByText("Nutrition goals and energy settings")).toBeVisible();
+  await expect(page.getByRole("link", {name:"Export my data"})).toBeVisible();
   await page.context().clearCookies({ name: "nt_access" });
   await page.reload();
+  await expect(page.getByText("1 day streak")).toBeVisible();
+  await page.locator(".profile-menu > summary").click();
   await page.getByText("Account security").click();
   await page.getByText("Delete account", { exact: true }).click();
   await page.getByLabel("Confirm current password").fill(password);
@@ -58,6 +66,13 @@ test("pairs an unsigned phone, receives one photo, and rejects redemption replay
   await page.locator("#sign-in").getByLabel("Username or email", {exact:true}).fill(process.env.PILOT_USERNAME);
   await page.locator("#sign-in").getByLabel("Password").fill(process.env.PILOT_PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page.getByText("Use your phone camera", {exact:true})).toBeHidden();
+  await page.getByRole("button", {name:"Log meals",exact:true}).click();
+  await page.getByRole("button", {name:"Camera Capture a meal"}).click();
+  await expect(page.getByRole("button", {name:"Camera on this device"})).toBeVisible();
+  await page.getByRole("button", {name:"Camera on this device"}).click();
+  await expect(page.getByRole("button", {name:"Open live camera / retake"})).toBeVisible();
+  await page.getByRole("button", {name:"Phone via temporary QR code"}).click();
   await page.getByText("Use your phone camera", { exact: true }).click();
   await page.getByRole("button", { name: "Create phone capture code" }).click();
   const link = page.getByRole("link", { name: "Open phone capture link" });
@@ -130,8 +145,11 @@ test("confirms a photo draft, records fitness, and keeps user data out of offlin
   await page.locator("#sign-in").getByLabel("Password").fill(process.env.PILOT_PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
 
+  await expect(page.getByLabel("Describe a meal")).toBeHidden();
+  await page.getByRole("button", {name:"Log meals",exact:true}).click();
   await page.getByRole("button", { name: "Dictate meal description" }).click();
   await expect(page.getByLabel("Describe a meal")).toHaveValue("rice and lentils");
+  await page.getByRole("button", {name:"Barcode Packaged food"}).click();
   await page.getByText("Packaged food barcode", { exact: true }).click();
   await page.getByLabel("Barcode number").fill("3017620422003");
   await page.getByRole("button", { name: "Look up barcode" }).click();
@@ -143,7 +161,7 @@ test("confirms a photo draft, records fitness, and keeps user data out of offlin
   await expect(page.getByRole("listitem")).toHaveCount(0);
   await expect(page.getByText("Packaged food draft.", { exact: false })).toBeVisible();
 
-  await page.getByLabel("Describe a meal").clear();
+  await page.getByRole("button", {name:"Upload photo Choose an image"}).click();
   await page.locator("#root").getByLabel("Meal photo").setInputFiles(
     fileURLToPath(new URL("../public/icon-192.png", import.meta.url))
   );
@@ -179,6 +197,7 @@ test("confirms a photo draft, records fitness, and keeps user data out of offlin
     return (await cache.keys()).map((request) => new URL(request.url).pathname);
   });
   expect(cachedPaths).toEqual(["/offline.html"]);
+  await page.locator(".profile-menu > summary").click();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   await context.setOffline(true);

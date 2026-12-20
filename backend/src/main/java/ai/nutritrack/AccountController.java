@@ -43,6 +43,12 @@ class AccountController {
         return new Account(admin,username);
     }
 
+    @PostMapping("/account/streak")
+    @Transactional
+    LoginStreak.Result streak(Principal principal) {
+        return LoginStreak.record(database, principal.getName());
+    }
+
     @GetMapping("/session")
     SessionStatus session(Principal principal) {
         return new SessionStatus(principal != null);
@@ -83,6 +89,8 @@ class AccountController {
             """).param("owner", owner).query().listOfRows());
         data.put("workoutExercises", database.sql("SELECT workout_id,position,name,sets,reps,load_kg FROM workout_exercises WHERE owner=:owner ORDER BY workout_id,position")
             .param("owner",owner).query().listOfRows());
+        data.put("loginDays", database.sql("SELECT login_date FROM login_days WHERE owner=:owner ORDER BY login_date")
+            .param("owner", owner).query(java.time.LocalDate.class).list());
         data.put("weights", database.sql("""
             SELECT id, log_date, kg FROM weight_logs
             WHERE owner = :owner ORDER BY log_date, created_at, id
