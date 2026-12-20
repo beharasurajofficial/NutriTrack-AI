@@ -55,7 +55,7 @@ export function FoodCatalog({ disabled, onDraft, onSessionExpired }: {
       <label>Food name<input maxLength={80} value={query} onChange={event => setQuery(event.target.value)} /></label>
       <label>Catalog<select value={live ? "usda" : "local"} onChange={event => setLive(event.target.value === "usda")}>
         <option value="local">Indian staples and reference foods</option>
-        <option value="usda">USDA FoodData Central</option>
+        {result?.liveAvailable && <option value="usda">USDA FoodData Central</option>}
       </select></label>
       <button className="secondary" disabled={busy || disabled}>Search food catalog</button>
     </form>

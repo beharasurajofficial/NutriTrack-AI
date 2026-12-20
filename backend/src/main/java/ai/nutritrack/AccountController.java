@@ -26,10 +26,12 @@ import org.springframework.web.server.ResponseStatusException;
 class AccountController {
     private final JdbcClient database;
     private final String operator;
+    private final PatchRequest patch;
 
-    AccountController(JdbcClient database,
+    AccountController(JdbcClient database, PatchRequest patch,
                       @Value("${PILOT_USERNAME}") String operator) {
         this.database = database;
+        this.patch=patch;
         this.operator = operator;
     }
 
@@ -102,9 +104,25 @@ class AccountController {
             .orElse(new Profile("", "UTC", null));
     }
 
+    @PatchMapping("/profile")
+    @Transactional
+    Profile patchProfile(Principal principal, @RequestBody com.fasterxml.jackson.databind.JsonNode changes,
+                         @RequestParam(required=false) java.time.LocalDate date) {
+        lockOwner(principal);
+        Profile updated=patch.merge(profile(principal,date),changes,Profile.class,
+            java.util.Set.of("displayName","timeZone","dailyKcal"));
+        return saveProfile(principal,updated,date);
+    }
+
+    private void lockOwner(Principal principal) {
+        database.sql("SELECT owner FROM pilot_owners WHERE owner=:owner FOR UPDATE")
+            .param("owner",principal.getName()).query(String.class).single();
+    }
+
     @PutMapping("/profile")
     @Transactional
     Profile saveProfile(Principal principal, @Valid @RequestBody Profile input, @RequestParam(required=false) java.time.LocalDate date) {
+        lockOwner(principal);
         if (!ZoneId.getAvailableZoneIds().contains(input.timeZone())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid time zone");
         }
@@ -133,7 +151,9 @@ class AccountController {
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
-    void invalidInput() {}
+    org.springframework.http.ProblemDetail invalidInput() {
+        return org.springframework.http.ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Check the supplied fields.");
+    }
 
     record Account(boolean operator, String username) {}
     record SessionStatus(boolean authenticated) {}

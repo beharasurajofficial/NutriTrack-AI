@@ -203,6 +203,9 @@ def check_accounts(operator_login):
     headers = {**csrf(), "Content-Type": "application/json"}
     assert request("/api/v1/profile", "PUT", json.dumps(profile).encode(), headers=headers) == profile
     assert request("/api/v1/profile") == profile
+    patched = request("/api/v1/profile","PATCH",json.dumps({"displayName":"Updated participant"}).encode(),headers=headers)
+    assert patched == {**profile,"displayName":"Updated participant"}
+    request("/api/v1/profile","PATCH",json.dumps({"displayName":profile["displayName"]}).encode(),headers=headers)
     dated_profile = {**profile, "dailyKcal": 2200}
     assert request("/api/v1/profile?date=2026-12-13", "PUT", json.dumps(dated_profile).encode(), headers=headers) == dated_profile
     assert request("/api/v1/profile?date=2026-12-12") == profile
@@ -345,6 +348,10 @@ def main():
     assert request(MEALS, "POST", body, headers=headers) == meal
     request(MEALS, "POST", json.dumps({**meal, "kcal": 1}).encode(), 409, headers)
     assert request(listing) == [meal]
+    patched = request(MEALS + "/" + meal["id"], "PATCH", json.dumps({"name":"Dal lunch"}).encode(), headers=headers)
+    assert patched["name"] == "Dal lunch" and patched["kcal"] == meal["kcal"]
+    request(MEALS + "/" + meal["id"], "PATCH", json.dumps({"id":str(uuid.uuid4())}).encode(), 400, headers)
+    request(MEALS + "/" + meal["id"], "PATCH", json.dumps({"name":meal["name"]}).encode(), headers=headers)
     assert request(MEALS + "?start=2026-12-11&end=2026-12-13&limit=1&offset=0") == [meal]
     assert request(MEALS + "?start=2026-12-11&end=2026-12-13&limit=1&offset=1") == []
     request(MEALS + "/" + meal["id"], "DELETE", expected=204, headers=csrf())

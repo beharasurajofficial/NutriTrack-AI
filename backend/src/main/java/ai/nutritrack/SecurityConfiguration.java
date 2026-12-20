@@ -3,16 +3,21 @@ package ai.nutritrack;
 import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.crypto.factory.PasswordEncoderFactories;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 @Configuration
 class SecurityConfiguration {
+    private static void problem(jakarta.servlet.http.HttpServletResponse response, int status, String title)
+            throws java.io.IOException {
+        response.setStatus(status);
+        response.setContentType("application/problem+json");
+        response.getWriter().write("{\"type\":\"about:blank\",\"title\":\"" + title + "\",\"status\":" + status + "}");
+    }
+
     @Bean
     PasswordEncoder passwordEncoder() {
         return PasswordEncoderFactories.createDelegatingPasswordEncoder();
@@ -40,7 +45,9 @@ class SecurityConfiguration {
                     "/api/v1/auth/resend", "/api/v1/auth/reset", "/api/v1/auth/refresh", "/logout",
                     "/api/v1/capture/redeem", "/api/v1/capture/upload", "/login").permitAll()
                 .anyRequest().authenticated(); })
-            .exceptionHandling(errors -> errors.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
+            .exceptionHandling(errors -> errors
+                .authenticationEntryPoint((request,response,failure) -> problem(response,401,"Authentication required"))
+                .accessDeniedHandler((request,response,failure) -> problem(response,403,"Access denied")))
             .headers(headers -> headers.contentSecurityPolicy(policy -> policy.policyDirectives(
                 "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; form-action 'self'")));
         return http.build();

@@ -258,7 +258,9 @@ class AuthenticationController {
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
-    void invalidInput() {}
+    org.springframework.http.ProblemDetail invalidInput() {
+        return org.springframework.http.ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "Check the supplied fields.");
+    }
 
     record Removal(@NotBlank @Size(max=72) String currentPassword, @NotNull @Pattern(regexp="DELETE") String confirmation) {}
     record Mailbox(@NotBlank @Email @Size(max=254) String email) {}

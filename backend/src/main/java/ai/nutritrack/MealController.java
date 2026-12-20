@@ -20,9 +20,11 @@ import org.springframework.web.server.ResponseStatusException;
 @RequestMapping("/api/v1")
 class MealController {
     private final JdbcClient database;
+    private final PatchRequest patch;
 
-    MealController(JdbcClient database) {
+    MealController(JdbcClient database, PatchRequest patch) {
         this.database = database;
+        this.patch=patch;
     }
 
     @GetMapping("/csrf")
@@ -82,6 +84,21 @@ class MealController {
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT));
         if (!exists) replaceItems(owner, saved.id(), incoming.items());
         return withItems(owner, saved);
+    }
+
+    @PatchMapping("/meals/{id}")
+    @Transactional
+    Meal patchMeal(Principal principal, @PathVariable UUID id, @RequestBody com.fasterxml.jackson.databind.JsonNode changes) {
+        String owner=principal.getName();
+        lockMeal(owner,id);
+        Meal current=database.sql("""
+            SELECT id,meal_date,name,kcal,protein_g,carbs_g,fat_g,source_kind,source_ref,portion_grams,meal_type,meal_time
+            FROM meals WHERE owner=:owner AND id=:id
+            """).param("owner",owner).param("id",id).query(MealController::mapMeal).optional()
+            .map(meal -> withItems(owner,meal)).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
+        Meal updated=patch.merge(current,changes,Meal.class,java.util.Set.of("date","name","kcal","proteinG","carbsG",
+            "fatG","sourceKind","sourceRef","portionGrams","items","mealType","mealTime"));
+        return updateMeal(principal,id,updated);
     }
 
     @PutMapping("/meals/{id}")
