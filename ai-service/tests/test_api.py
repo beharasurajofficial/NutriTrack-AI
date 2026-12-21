@@ -53,6 +53,7 @@ def test_mock_contract(client):
     assert client.post(endpoint, files={"photo": ("meal.jpg", photo_bytes())}).json()["name"] == "Meal photo"
     assert client.post(endpoint, data={"description": " "}).status_code == 400
     assert client.post("/v1/assistant", json={"topic": "MACROS", "summary": SUMMARY}).status_code == 503
+    assert client.post("/v1/assistant", json={"topic": "FITNESS", "summary": SUMMARY, "question":"How can I train consistently?", "context":{"goal":"GAIN","goalAdjustmentKcal":300,"workoutMinutes":30,"workoutDays":[]}}).status_code == 503
     assert client.post("/v1/assistant", json={"topic": "WRITE", "summary": SUMMARY}).status_code == 422
     assert client.post("/v1/assistant", json={"topic": "INTAKE", "summary": {**SUMMARY, "email": "example@invalid"}}).status_code == 422
 

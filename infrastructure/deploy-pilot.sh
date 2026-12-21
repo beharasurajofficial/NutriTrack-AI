@@ -5,6 +5,7 @@ revision="$1"
 app_digest="$2"
 ai_digest="$3"
 compose_b64="$4"
+backup_b64="$5"
 [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
 [[ "$app_digest" =~ ^sha256:[0-9a-f]{64}$ ]]
 [[ "$ai_digest" =~ ^sha256:[0-9a-f]{64}$ ]]
@@ -14,12 +15,14 @@ flock -n 9
 umask 077
 stage="$(mktemp -d /opt/nutritrack/.release.XXXXXX)"
 export DOCKER_CONFIG="$stage"
-trap 'rm -f "$stage/dump" "$stage/config.json" "$stage/compose.yaml" "$stage/env"; rmdir "$stage"' EXIT
+trap 'rm -f "$stage/dump" "$stage/config.json" "$stage/compose.yaml" "$stage/env" "$stage/backup-pilot.sh"; rmdir "$stage"' EXIT
 test -s /etc/nutritrack/secrets/jwt_secret
 test "$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql/data"}}{{.Name}}{{end}}{{end}}' nutritrack-pilot-db-1)" = nutritrack-pilot_pilot-db
 docker exec nutritrack-pilot-db-1 pg_dump -U nutritrack -d nutritrack -Fc > "$stage/dump"
 aws s3 cp "$stage/dump" "s3://nutritrack-pilot-backups-054041090758/backups/pre-${revision:0:7}-$(date -u +%Y%m%dT%H%M%SZ).dump" --region ap-south-1 --sse AES256 --only-show-errors
 printf '%s' "$compose_b64" | base64 -d > "$stage/compose.yaml"
+printf '%s' "$backup_b64" | base64 -d > "$stage/backup-pilot.sh"
+bash -n "$stage/backup-pilot.sh"
 registry=054041090758.dkr.ecr.ap-south-1.amazonaws.com
 sed -e "s|^PILOT_IMAGE=.*|PILOT_IMAGE=$registry/nutritrack-pilot@$app_digest|" \
     -e "s|^PILOT_AI_IMAGE=.*|PILOT_AI_IMAGE=$registry/nutritrack-pilot@$ai_digest|" .env > "$stage/env"
@@ -37,6 +40,7 @@ if release up -d --no-deps --wait app ai-service; then
             cp compose.pilot.yaml compose.previous.yaml
             mv "$stage/env" .env
             mv "$stage/compose.yaml" compose.pilot.yaml
+            install -m 700 "$stage/backup-pilot.sh" backup-pilot.sh
             echo "Verified release $revision"
             exit 0
         fi

@@ -45,7 +45,8 @@ jobs:
           [[ "$app" =~ ^sha256:[0-9a-f]{64}$ && "$ai" =~ ^sha256:[0-9a-f]{64}$ ]]
           script="$(base64 -w0 infrastructure/deploy-pilot.sh)"
           compose="$(base64 -w0 infrastructure/compose.pilot.yaml)"
-          command="printf '%s' '$script' | base64 -d | bash -s -- '$GITHUB_SHA' '$app' '$ai' '$compose'"
+          backup="$(base64 -w0 infrastructure/backup-pilot.sh)"
+          command="printf '%s' '$script' | base64 -d | bash -s -- '$GITHUB_SHA' '$app' '$ai' '$compose' '$backup'"
           parameters="$(jq -n --arg command "$command" '{commands:[$command],executionTimeout:["600"]}')"
           id="$(aws ssm send-command --region us-east-1 --instance-ids i-0cfe4f9851158e176 --document-name AWS-RunShellScript --comment "Deploy tested commit ${GITHUB_SHA:0:7}" --parameters "$parameters" --query Command.CommandId --output text)"
           for attempt in $(seq 1 75); do

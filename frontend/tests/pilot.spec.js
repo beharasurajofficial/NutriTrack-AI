@@ -12,9 +12,9 @@ test("registers a unique username, verifies email, renews access and deletes the
   const signup = page.locator("#registration");
   await signup.getByLabel("Email").fill(email);
   await signup.getByLabel("Choose a username").fill(username);
-  await signup.getByLabel("Password").fill(password);
+  await signup.getByLabel("Password", {exact:true}).fill(password);
   await signup.getByRole("button",{name:"Show password"}).click();
-  await expect(signup.getByLabel("Password")).toHaveAttribute("type","text");
+  await expect(signup.getByLabel("Password", {exact:true})).toHaveAttribute("type","text");
   await signup.getByRole("button",{name:"Hide password"}).click();
   await signup.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByRole("status")).toContainText("Check your email");
@@ -85,7 +85,7 @@ test("renders the heading and sign-in without JavaScript", async ({ browser }) =
 test("pairs an unsigned phone, receives one photo, and rejects redemption replay", async ({ browser, page }) => {
   await page.goto("http://localhost:8080");
   await page.locator("#sign-in").getByLabel("Username or email", {exact:true}).fill(process.env.PILOT_USERNAME);
-  await page.locator("#sign-in").getByLabel("Password").fill(process.env.PILOT_PASSWORD);
+  await page.locator("#sign-in").getByLabel("Password", {exact:true}).fill(process.env.PILOT_PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByText("Use your phone camera", {exact:true})).toBeHidden();
   await page.getByRole("button", {name:"Log meals",exact:true}).click();
@@ -163,7 +163,7 @@ test("confirms a photo draft, records fitness, and keeps user data out of offlin
   }));
   await page.goto("http://localhost:8080");
   await page.locator("#sign-in").getByLabel("Username or email", {exact:true}).fill(process.env.PILOT_USERNAME);
-  await page.locator("#sign-in").getByLabel("Password").fill(process.env.PILOT_PASSWORD);
+  await page.locator("#sign-in").getByLabel("Password", {exact:true}).fill(process.env.PILOT_PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
 
   await expect(page.getByLabel("Describe a meal")).toBeHidden();
