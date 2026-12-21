@@ -20,8 +20,10 @@ test("mobile WebKit can sign in, receive a QR capture and review a draft", async
     await camera.getByLabel("Meal photo").setInputFiles(fileURLToPath(new URL("../public/icon-192.png", import.meta.url)));
     await camera.getByRole("button", {name:"Send photo"}).click();
     await expect(camera.getByText("Photo sent.", { exact: false })).toBeVisible();
+    await expect(page.getByRole("img",{name:"Photo received from your phone"})).toBeVisible();
     await page.getByRole("button", {name:"Review phone photo draft"}).click({timeout:15000});
     await expect(page.getByLabel("Food", { exact: true })).toHaveValue("Meal photo");
+    await expect.poll(()=>page.getByRole("img",{name:"Uploaded meal photo preview"}).evaluate(img=>img.naturalWidth)).toBeGreaterThan(0);
   } finally {
     await phone.close();
   }

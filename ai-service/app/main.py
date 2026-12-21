@@ -64,12 +64,19 @@ class WorkoutDay(BaseModel):
     activeKcal: FiniteFloat | None = None
 
 
+class AssistantTurn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    question: str = Field(max_length=500)
+    answer: str = Field(max_length=2400)
+
+
 class AssistantContext(BaseModel):
     model_config = ConfigDict(extra="forbid")
     goal: Literal["LOSE", "GAIN", "MAINTAIN"] | None = None
     goalAdjustmentKcal: int = 0
     workoutMinutes: int
     workoutDays: list[WorkoutDay] = Field(max_length=7)
+    history: list[AssistantTurn] = Field(default_factory=list, max_length=3)
 
 
 class AssistantRequest(BaseModel):

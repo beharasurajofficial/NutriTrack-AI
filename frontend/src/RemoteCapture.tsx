@@ -123,6 +123,7 @@ export function RemoteCapture({ disabled, onDraft, onSessionExpired }: {
           <p><a href={pair.url} target="_blank" rel="noreferrer">Open phone capture link</a></p>
         </>}
         <p role="status">{status && messages[status.state]}</p>
+        {status?.state === "READY" && status.photoAvailable && status.analysisJobId && <figure className="phone-photo-preview"><img src={"/api/v1/analyses/"+status.analysisJobId+"/image"} alt="Photo received from your phone"/><figcaption>Review the received photo before logging your meal.</figcaption></figure>}
         {status?.state === "READY" && <button type="button" disabled={busy || disabled} onClick={() => closePair(true)}>
           Review phone photo draft
         </button>}

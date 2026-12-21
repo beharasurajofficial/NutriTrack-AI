@@ -98,6 +98,11 @@ class MealController {
             UPDATE analysis_jobs SET expires_at=created_at+interval '30 days',draft=NULL
             WHERE owner=:owner AND id=:job AND state='READY' AND media_key IS NOT NULL AND expires_at>now()
             """).param("owner",owner).param("job",job).update();
+        // A transient preview remains usable if private S3 storage is unavailable.
+        if(valid==0 && database.sql("""
+            SELECT EXISTS(SELECT 1 FROM analysis_jobs WHERE owner=:owner AND id=:job
+                AND state='READY' AND expires_at>now() AND media_key IS NULL AND octet_length(photo)>0)
+            """).param("owner",owner).param("job",job).query(Boolean.class).single()) return;
         if(valid!=1||database.sql("INSERT INTO meal_photo_links VALUES (:owner,:meal,:job) ON CONFLICT DO NOTHING")
             .param("owner",owner).param("meal",meal).param("job",job).update()!=1)
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Photo is unavailable or already attached");

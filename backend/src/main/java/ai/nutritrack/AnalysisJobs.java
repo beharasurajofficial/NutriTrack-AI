@@ -53,11 +53,11 @@ class AnalysisJobs {
 
     @GetMapping("/{id}")
     Job status(Principal principal, @PathVariable UUID id) {
-        return db.sql("SELECT state,draft,error,media_key FROM analysis_jobs WHERE owner=:owner AND id=:id AND expires_at>now()")
+        return db.sql("SELECT state,draft,error,media_key,octet_length(photo)>0 AS local_preview FROM analysis_jobs WHERE owner=:owner AND id=:id AND expires_at>now()")
             .param("owner",principal.getName()).param("id",id).query((row,index) -> {
                 String value = row.getString("draft");
                 try {
-                    return new Job(id,row.getString("state"),value == null ? null : json.readTree(value),row.getString("error"), row.getString("media_key") != null && media.enabled());
+                    return new Job(id,row.getString("state"),value == null ? null : json.readTree(value),row.getString("error"), "READY".equals(row.getString("state")) && (row.getBoolean("local_preview") || row.getString("media_key") != null && media.enabled()));
                 } catch (java.io.IOException invalid) {
                     throw new IllegalStateException("Invalid stored draft");
                 }
@@ -80,17 +80,22 @@ class AnalysisJobs {
 
     @GetMapping(value="/{id}/image",produces="image/jpeg")
     org.springframework.http.ResponseEntity<byte[]> image(Principal principal,@PathVariable UUID id) {
-        if(!media.enabled()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-        String key=db.sql("SELECT media_key FROM analysis_jobs WHERE owner=:owner AND id=:id AND expires_at>now() AND media_key IS NOT NULL")
-            .param("owner",principal.getName()).param("id",id).query(String.class).optional()
+        var preview=db.sql("SELECT media_key,photo FROM analysis_jobs WHERE owner=:owner AND id=:id AND expires_at>now() AND state='READY'")
+            .param("owner",principal.getName()).param("id",id)
+            .query((row,index)->new Preview(row.getString("media_key"),row.getBytes("photo"))).optional()
             .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
         try {
+            byte[] image=preview.bytes();
+            if(preview.key()!=null && media.enabled()) image=media.read(preview.key());
+            if(image==null || image.length==0) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
             return org.springframework.http.ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
-                .contentType(org.springframework.http.MediaType.IMAGE_JPEG).body(media.read(key));
+                .contentType(org.springframework.http.MediaType.IMAGE_JPEG).body(image);
         } catch(software.amazon.awssdk.services.s3.model.NoSuchKeyException expired) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
     }
+
+    record Preview(String key,byte[] bytes) {}
 
     @GetMapping("/{id}/photo")
     java.util.Map<String,String> photo(Principal principal, @PathVariable UUID id) {
@@ -134,15 +139,18 @@ class AnalysisJobs {
         Work work = next.get();
         try {
             byte[] photo = work.photo();
-            if (media.enabled() && photo != null && photo.length > 0) {
+            byte[] localPreview=null;
+            if (photo != null && photo.length > 0) {
                 photo = inference.normalize(photo);
+                localPreview=photo;
                 String key = null;
                 try {
-                    key = media.store(photo);
+                    if(media.enabled()) key = media.store(photo);
                 } catch (software.amazon.awssdk.core.exception.SdkException unavailable) {
                     org.slf4j.LoggerFactory.getLogger(AnalysisJobs.class).warn("Private media unavailable; using transient analysis");
                 }
                 if (key != null) {
+                    localPreview=null;
                     int changed = db.sql("UPDATE analysis_jobs SET media_key=:key,photo=NULL WHERE owner=:owner AND id=:id AND state='RUNNING'")
                         .param("key",key).param("owner",work.owner()).param("id",work.id()).update();
                     if (changed != 1) {
@@ -153,9 +161,9 @@ class AnalysisJobs {
             }
             var draft = inference.analyzeBytes(work.description(),photo);
             db.sql("""
-                UPDATE analysis_jobs SET state='READY',draft=cast(:draft AS jsonb),description=NULL,photo=NULL
+                UPDATE analysis_jobs SET state='READY',draft=cast(:draft AS jsonb),description=NULL,photo=:preview
                 WHERE owner=:owner AND id=:id AND state='RUNNING'
-                """).param("draft",json.writeValueAsString(draft)).param("owner",work.owner()).param("id",work.id()).update();
+                """).param("draft",json.writeValueAsString(draft)).param("preview",localPreview,java.sql.Types.BINARY).param("owner",work.owner()).param("id",work.id()).update();
         } catch (Exception failure) {
             String code = failure instanceof ResponseStatusException e && e.getStatusCode().value()==400
                 ? "INVALID_PHOTO" : "UNAVAILABLE";

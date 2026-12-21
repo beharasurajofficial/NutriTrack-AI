@@ -66,6 +66,8 @@ class AccountController {
         data.put("profile", profile(principal, null));
         data.put("healthProfile", HealthProfileController.forOwner(database, owner));
         data.put("wellnessGoal", WellnessGoalController.get(database,owner));
+        data.put("assistantHistory", database.sql("SELECT mode,log_date,question,answer,created_at FROM assistant_history WHERE owner=:owner ORDER BY created_at,id")
+            .param("owner",owner).query().listOfRows());
         data.put("profileAvatar", database.sql("SELECT preset,encode(photo,'base64') AS jpeg_base64 FROM profile_avatars WHERE owner=:owner")
             .param("owner",owner).query().listOfRows().stream().findFirst().orElse(null));
         data.put("nutritionGoals", database.sql("""

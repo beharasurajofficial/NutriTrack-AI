@@ -109,8 +109,12 @@ test("pairs an unsigned phone, receives one photo, and rejects redemption replay
     expect(new URL(camera.url()).hash).toBe("");
     await camera.getByRole("button", { name: "Send photo" }).click();
     await expect(camera.getByText("Photo sent.", { exact: false })).toBeVisible();
+    await expect(page.getByRole("img",{name:"Photo received from your phone"})).toBeVisible();
+    await expect.poll(()=>page.getByRole("img",{name:"Photo received from your phone"}).evaluate(img=>img.naturalWidth)).toBeGreaterThan(0);
     await page.getByRole("button", { name: "Review phone photo draft" }).click();
     await expect(page.getByLabel("Food", { exact: true })).toHaveValue("Meal photo");
+  await expect(page.getByRole("img",{name:"Uploaded meal photo preview"})).toBeVisible();
+  await expect.poll(()=>page.getByRole("img",{name:"Uploaded meal photo preview"}).evaluate(img=>img.naturalWidth)).toBeGreaterThan(0);
     await camera.goto(url);
     await expect(camera.getByText("This link expired or was already used.", { exact: false })).toBeVisible();
   } finally {
@@ -166,6 +170,29 @@ test("confirms a photo draft, records fitness, and keeps user data out of offlin
   await page.locator("#sign-in").getByLabel("Password", {exact:true}).fill(process.env.PILOT_PASSWORD);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
 
+  const history={NUTRITION:[],FITNESS:[]};
+  await page.route("**/api/v1/assistant/history?*",route=>route.fulfill({json:history[new URL(route.request().url()).searchParams.get("mode")]}));
+  await page.route("**/api/v1/assistant",route=>{
+    const {topic,question,date}=route.request().postDataJSON();
+    const answer=topic+" reply";
+    history[topic].push({id:randomUUID(),logDate:date,createdAt:new Date().toISOString(),question,answer});
+    return route.fulfill({json:{answer}});
+  });
+  const nutrition=page.locator(".header-assistant.nutrition");
+  const fitness=page.locator(".header-assistant.fitness");
+  await nutrition.locator("summary").click();
+  await nutrition.getByLabel("Your question").fill("Nutrition question");
+  await nutrition.getByRole("button",{name:"Ask assistant"}).click();
+  await expect(nutrition.getByText("NUTRITION reply")).toBeVisible();
+  await fitness.locator("summary").click();
+  await expect(nutrition.getByText("NUTRITION reply")).toBeHidden();
+  await fitness.getByLabel("Your question").fill("Fitness question");
+  await fitness.getByRole("button",{name:"Ask assistant"}).click();
+  await expect(fitness.getByText("FITNESS reply")).toBeVisible();
+  await nutrition.locator("summary").click();
+  await expect(nutrition.getByText("NUTRITION reply")).toBeVisible();
+  await expect(nutrition.getByText("FITNESS reply")).toHaveCount(0);
+  await nutrition.locator("summary").click();
   await expect(page.getByLabel("Describe a meal")).toBeHidden();
   await page.getByRole("button", {name:"Log meals",exact:true}).click();
   await page.getByRole("button", { name: "Dictate meal description" }).click();
@@ -188,6 +215,8 @@ test("confirms a photo draft, records fitness, and keeps user data out of offlin
   );
   await page.getByRole("button", { name: "Estimate meal" }).click();
   await expect(page.getByLabel("Food", { exact: true })).toHaveValue("Meal photo");
+  await expect(page.getByRole("img",{name:"Uploaded meal photo preview"})).toBeVisible();
+  await expect.poll(()=>page.getByRole("img",{name:"Uploaded meal photo preview"}).evaluate(img=>img.naturalWidth)).toBeGreaterThan(0);
   await expect(page.getByRole("listitem")).toHaveCount(0);
   await page.getByLabel("Food", { exact: true }).fill("Dal and rice");
   await page.getByLabel("Calories (kcal)").fill("230.5");

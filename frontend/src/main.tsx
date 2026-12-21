@@ -8,7 +8,7 @@ import { NutritionMetrics } from "./NutritionMetrics";
 import { FitnessProgress } from "./FitnessProgress";
 import { Onboarding } from "./Onboarding";
 import type { WellnessGoal } from "./Onboarding";
-import { MealPhotos } from "./MealPhotos";
+import { StreakMotion } from "./StreakMotion";
 import { AvatarPicture, AvatarSettings, DailyCalorieTarget, PersonalDetails } from "./ProfileSettings";
 import type { Avatar, HealthProfile } from "./ProfileSettings";
 import { RemoteCapture } from "./RemoteCapture";
@@ -58,7 +58,9 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
   const [items, setItems] = useState<MealItem[]>([]);
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [photoJob, setPhotoJob] = useState<string | null>(null);
-  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
+  const [photoReady,setPhotoReady]=useState(false);
+  const [photoError,setPhotoError]=useState(false);
+  const [photoRetry,setPhotoRetry]=useState(0);
   const [name, setName] = useState("");
   const [mealType, setMealType] = useState("");
   const [mealTime, setMealTime] = useState("");
@@ -90,8 +92,9 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
   }, [onSignInRequired]);
   useEffect(() => {
     const closeOutside = (event: PointerEvent) => {
-      const panel = document.querySelector<HTMLDetailsElement>(".profile-menu");
-      if (panel?.open && event.target instanceof Node && !panel.contains(event.target)) panel.open = false;
+      for(const panel of document.querySelectorAll<HTMLDetailsElement>(".profile-menu,.header-assistant")){
+        if(panel.open&&event.target instanceof Node&&!panel.contains(event.target))panel.open=false;
+      }
     };
     document.addEventListener("pointerdown", closeOutside);
     return () => document.removeEventListener("pointerdown", closeOutside);
@@ -196,8 +199,9 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
 
   const displayed = logs?.date === date ? logs : null;
   function useDraft(result: MealDraft) {
-    setPhotoJob(result.photoAvailable ? result.analysisJobId ?? null : null);
-    setPhotoUrl(null);
+    const nextPhoto=result.photoAvailable?result.analysisJobId??null:null;
+    if(nextPhoto!==photoJob){setPhotoReady(false);setPhotoError(false);setPhotoRetry(0);}
+    setPhotoJob(nextPhoto);
     setEditingMeal(null);
     setDraft(result);
     setItems(result.items ?? []);
@@ -252,8 +256,10 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
     </nav>
     {createPortal(<div className="header-account">
       {streak && <div className="streak-badge" title={streak.bestDays + " day best · " + streak.totalDays + " total login days"}>
-        <span className="streak-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="15" cy="4" r="2"/><path d="m6 14 4-4 4-3 3 4 4 1M14 8l-3 7 4 3-2 4M11 15l-4 6H2M4 9h4"/></svg></span><span><strong>{streak.currentDays} day streak</strong><small>{streak.currentDays >= 30 ? "30-day milestone" : streak.currentDays >= 7 ? "7-day milestone" : "Keep showing up"}</small></span>
+        <StreakMotion/><span><strong>{streak.currentDays} day streak</strong><small>{streak.currentDays >= 30 ? "30-day milestone" : streak.currentDays >= 7 ? "7-day milestone" : "Keep showing up"}</small></span>
       </div>}
+      <NutritionAssistant date={date} mode="nutrition" disabled={busy} onSessionExpired={onSignInRequired}/>
+      <NutritionAssistant date={date} mode="fitness" disabled={busy} onSessionExpired={onSignInRequired}/>
       <details className="profile-menu" onToggle={event=>setProfileOpen(event.currentTarget.open)} onKeyDown={event => { if (event.key === "Escape") { event.currentTarget.open = false; event.currentTarget.querySelector("summary")?.focus(); } }}>
         <summary aria-label="Profile menu"><AvatarPicture avatar={avatar}/></summary>
         <div className="profile-panel">
@@ -328,7 +334,7 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
           <div className="section-heading"><div><p className="form-eyebrow">YOUR DAILY NUTRITION</p><h2>Meals</h2></div><button type="button" className={logOpen ? "secondary" : ""} disabled={busy} onClick={() => setLogOpen(!logOpen)}>{logOpen ? "Back to overview" : "Log meals"}</button></div>
           <div className="nutrition-overview" hidden={logOpen}>
             <section className="card overview-card"><h3>Energy and nutrition history</h3><NutritionSummary result={displayed?.nutrition} /></section>
-            <section className="card overview-card"><h3>Nutrition assistant</h3><NutritionAssistant key={date} date={date} disabled={busy} onSessionExpired={onSignInRequired} /></section>
+
           </div>
           {logOpen && menu === "nutrition" && <div className="meal-entry-workspace">
             <section className="card"><h3>Log meals</h3><p className="muted">Choose how to add your food.</p>
@@ -360,8 +366,7 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
               job = await request<Job>(api + "/analyses/" + id);
             }
             if (job.state !== "READY" || !job.draft) throw new Error("Meal analysis could not finish. Try again or log manually.");
-            useDraft(job.draft);
-            if (job.photoAvailable) setPhotoJob(id);
+            useDraft({...job.draft,analysisJobId:id,photoAvailable:job.photoAvailable});
           })}>
             {captureType === "description" && <VoiceDescription value={description} onChange={setDescription} disabled={busy} />}
             {["file","device"].includes(captureType) && <label>Meal photo<input key={captureType} name="photo" type="file" accept="image/jpeg,image/png"
@@ -382,14 +387,21 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
             catalog: "Catalog nutrition draft.",
             bedrock: "AI estimate. Check the food and portion before saving.",
           }[draft.source ?? 'manual']} {draft.notes}</p>}
-          {photoJob && <div className="entry">
-            <img className="meal-photo-preview" src={api+"/analyses/"+photoJob+"/image"} alt="Uploaded meal photo preview" />
-            <button type="button" className="secondary" disabled={busy} onClick={() => run(async () => {
-              const result = await request<{url: string}>(api + "/analyses/" + photoJob + "/photo");
-              setPhotoUrl(result.url);
-            })}>Get private photo link</button>
-            {photoUrl && <a href={photoUrl} target="_blank" rel="noreferrer">Open meal photo (expires in two minutes)</a>}
-          </div>}
+          {photoJob&&<section className="photo-review" aria-label="Review uploaded meal photo">
+            <h4>Review your meal photo</h4>
+            <p className="muted">Check the uploaded picture and nutrition estimate before confirming your meal.</p>
+            <a href={api+"/analyses/"+photoJob+"/image"} target="_blank" rel="noreferrer" aria-label="Open full-size meal photo">
+              <img key={photoJob+":"+photoRetry} className="meal-photo-preview" src={api+"/analyses/"+photoJob+"/image?retry="+photoRetry} alt="Uploaded meal photo preview"
+                onLoad={()=>{setPhotoReady(true);setPhotoError(false)}} onError={()=>{setPhotoReady(false);setPhotoError(true)}}/>
+            </a>
+            {!photoReady&&!photoError&&<p role="status">Loading your photo…</p>}
+            {photoError&&<p role="alert">The photo could not load. Try again or continue without the photo.</p>}
+            <div className="photo-review-actions">
+              {photoError&&<button type="button" className="secondary" onClick={()=>{setPhotoError(false);setPhotoRetry(value=>value+1)}}>Retry photo</button>}
+              <button type="button" className="secondary" disabled={busy} onClick={()=>{clearMealForm();setCameraPhoto(null);setCaptureType("file");}}>Choose another photo</button>
+              <button type="button" className="secondary" disabled={busy} onClick={()=>{setPhotoJob(null);setPhotoReady(false);setPhotoError(false);}}>Continue without photo</button>
+            </div>
+          </section>}
           {draft?.catalogMatch && <details className="entry">
             <summary>Nutrition catalog match</summary>
             <p>{draft.catalogMatch.name} · {draft.catalogMatch.preparation}. Confirm the preparation and enter a measured or estimated portion.</p>
@@ -445,7 +457,7 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
                 onClick={() => setItems([...items,{ name:"",kcal:"", grams:"", sourceKind:"manual" }])}>Add food item</button>
               {items.length > 0 && <p>Meal totals are calculated from the items.</p>}
             </details>
-            <button disabled={busy || !date}>{editingMeal ? "Save meal changes" : draft ? "Confirm meal" : "Add meal"}</button>
+            <button disabled={busy || !date || !!photoJob&&!photoReady}>{editingMeal ? "Save meal changes" : draft ? "Confirm meal" : "Add meal"}</button>
             {editingMeal && <button type="button" className="secondary" onClick={() => {clearMealForm(); setLogOpen(false);}} disabled={busy}>Cancel edit</button>}
           </form>
           </section>
@@ -455,7 +467,7 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
           <LogList records={displayed?.meals} kind="meals" busy={busy} remove={remove} edit={editMeal}
             describe={(meal) => meal.name + " · " + meal.kcal + " kcal" + (meal.items ? " · " + meal.items.length + " items" : "")} />
           </section>
-          {menu==="nutrition"&&<MealPhotos refresh={refresh} onSessionExpired={onSignInRequired}/>}
+
         </section>
         <section className="fitness-workspace" hidden={menu !== "fitness"}>
           <div className="section-heading"><div><p className="form-eyebrow">YOUR DAILY MOVEMENT</p><h2>Fitness</h2></div><button type="button" className={workoutOpen?"secondary":""} disabled={busy} onClick={()=>setWorkoutOpen(!workoutOpen)}>{workoutOpen?"Back to overview":"Log workout"}</button></div>
@@ -531,7 +543,7 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
             onSave={values => run(() => save("activity", values))} onRemove={id => remove("activity", id)} /></section>
           </div>
           {menu==="fitness"&&<FitnessProgress date={date} refresh={refresh} onSessionExpired={onSignInRequired}/>}
-          {menu==="fitness"&&<section className="card fitness-assistant"><h3>Personal fitness assistant</h3><NutritionAssistant key={date} date={date} mode="fitness" disabled={busy} onSessionExpired={onSignInRequired}/></section>}
+
         </section>
       </div>
       <History key={date} selectedDate={date} disabled={busy || !date} onSessionExpired={onSignInRequired} />

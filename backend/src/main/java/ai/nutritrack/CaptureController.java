@@ -72,7 +72,7 @@ class CaptureController {
         return database.sql("""
             SELECT CASE WHEN expires_at <= now() THEN 'EXPIRED' ELSE state END AS state,
                 draft_name, draft_kcal, draft_notes, draft_source, draft_details, analysis_job_id,
-                EXISTS(SELECT 1 FROM analysis_jobs j WHERE j.owner=capture_sessions.owner AND j.id=capture_sessions.analysis_job_id AND j.media_key IS NOT NULL AND j.expires_at>now()) AS photo_available
+                EXISTS(SELECT 1 FROM analysis_jobs j WHERE j.owner=capture_sessions.owner AND j.id=capture_sessions.analysis_job_id AND (j.media_key IS NOT NULL OR octet_length(j.photo)>0) AND j.state='READY' AND j.expires_at>now()) AS photo_available
             FROM capture_sessions WHERE id = :id AND owner = :owner
             """).param("id", id).param("owner", principal.getName()).query((row, index) -> {
                 String state = row.getString("state");

@@ -254,8 +254,11 @@ def check_accounts(operator_login):
     assert exported["meals"] == []
     assert exported["healthProfile"] == health and exported["profileAvatar"]["jpeg_base64"]
     assert exported["wellnessGoal"]["status"] == "NEW"
+    assert exported["assistantHistory"] == []
+    assert request("/api/v1/assistant/history?mode=NUTRITION")==[]
+    assert request("/api/v1/assistant/history?mode=FITNESS")==[]
     assert len(exported["loginDays"]) == 1
-    assert set(exported) == {"version", "account", "accountId", "username", "profile", "nutritionGoals", "nutritionGoalHistory", "calorieTargetHistory", "meals", "mealItems", "workouts", "workoutExercises", "weights", "activity", "loginDays", "healthProfile", "profileAvatar", "wellnessGoal"}
+    assert set(exported) == {"version", "account", "accountId", "username", "profile", "nutritionGoals", "nutritionGoalHistory", "calorieTargetHistory", "meals", "mealItems", "workouts", "workoutExercises", "weights", "activity", "loginDays", "healthProfile", "profileAvatar", "wellnessGoal", "assistantHistory"}
     setup = {"health":health,"weight":80,"weightId":str(uuid.uuid4()),"date":DAY,"goal":"LOSE","targetWeight":75}
     assert request("/api/v1/wellness-goal","PUT",json.dumps(setup).encode(),headers=headers)["goal"]=="LOSE"
     goal_dashboard=request("/api/v1/dashboard?date="+DAY)
@@ -370,6 +373,7 @@ def main():
     assert request("/api/v1/session") == {"authenticated": False}
     request(listing, expected=401)
     request("/api/v1/assistant", "POST", expected=403)
+    request("/api/v1/assistant/history?mode=NUTRITION",expected=401)
     request("/api/v1/foods/barcodes/3017620422003", expected=401)
     login = urllib.parse.urlencode({
         "username": os.environ["PILOT_USERNAME"],
