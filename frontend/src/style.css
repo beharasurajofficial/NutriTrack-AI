@@ -320,3 +320,4 @@ a { color:#235648; }
 }
 @media(max-width:380px){.brand-header{flex-wrap:wrap;gap:.55rem}.header-account{justify-content:flex-end}}
 @media(prefers-reduced-motion:reduce){.streak-motion *{animation:none!important}.streak-run{opacity:1}}
+.password-eye[aria-pressed=false] .eye-open,.password-eye[aria-pressed=true] .eye-closed { display:none; }

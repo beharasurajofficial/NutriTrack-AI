@@ -61,6 +61,7 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
   const [photoReady,setPhotoReady]=useState(false);
   const [photoError,setPhotoError]=useState(false);
   const [photoRetry,setPhotoRetry]=useState(0);
+  const [photoInputRevision,setPhotoInputRevision]=useState(0);
   const [name, setName] = useState("");
   const [mealType, setMealType] = useState("");
   const [mealTime, setMealTime] = useState("");
@@ -369,7 +370,7 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
             useDraft({...job.draft,analysisJobId:id,photoAvailable:job.photoAvailable});
           })}>
             {captureType === "description" && <VoiceDescription value={description} onChange={setDescription} disabled={busy} />}
-            {["file","device"].includes(captureType) && <label>Meal photo<input key={captureType} name="photo" type="file" accept="image/jpeg,image/png"
+            {["file","device"].includes(captureType) && <label>Meal photo<input key={captureType+":"+photoInputRevision} name="photo" type="file" accept="image/jpeg,image/png"
               capture={captureType === "device" ? "environment" : undefined} onChange={() => setCameraPhoto(null)} /></label>}
             {captureType === "device" && <LiveCamera disabled={busy} onPhoto={setCameraPhoto} />}
             <button className="secondary" disabled={busy}>Estimate meal</button>
@@ -398,7 +399,7 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
             {photoError&&<p role="alert">The photo could not load. Try again or continue without the photo.</p>}
             <div className="photo-review-actions">
               {photoError&&<button type="button" className="secondary" onClick={()=>{setPhotoError(false);setPhotoRetry(value=>value+1)}}>Retry photo</button>}
-              <button type="button" className="secondary" disabled={busy} onClick={()=>{clearMealForm();setCameraPhoto(null);setCaptureType("file");}}>Choose another photo</button>
+              <button type="button" className="secondary" disabled={busy} onClick={()=>{clearMealForm();setCameraPhoto(null);setPhotoInputRevision(value=>value+1);setCaptureType("file");}}>Choose another photo</button>
               <button type="button" className="secondary" disabled={busy} onClick={()=>{setPhotoJob(null);setPhotoReady(false);setPhotoError(false);}}>Continue without photo</button>
             </div>
           </section>}
