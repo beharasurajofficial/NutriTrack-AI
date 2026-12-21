@@ -65,6 +65,7 @@ class AccountController {
         data.put("accountId", database.sql("SELECT account_id FROM pilot_owners WHERE owner=:owner").param("owner", owner).query(java.util.UUID.class).single());
         data.put("profile", profile(principal, null));
         data.put("healthProfile", HealthProfileController.forOwner(database, owner));
+        data.put("wellnessGoal", WellnessGoalController.get(database,owner));
         data.put("profileAvatar", database.sql("SELECT preset,encode(photo,'base64') AS jpeg_base64 FROM profile_avatars WHERE owner=:owner")
             .param("owner",owner).query().listOfRows().stream().findFirst().orElse(null));
         data.put("nutritionGoals", database.sql("""

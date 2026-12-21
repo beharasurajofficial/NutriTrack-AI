@@ -13,6 +13,9 @@ test("registers a unique username, verifies email, renews access and deletes the
   await signup.getByLabel("Email").fill(email);
   await signup.getByLabel("Choose a username").fill(username);
   await signup.getByLabel("Password").fill(password);
+  await signup.getByRole("button",{name:"Show password"}).click();
+  await expect(signup.getByLabel("Password")).toHaveAttribute("type","text");
+  await signup.getByRole("button",{name:"Hide password"}).click();
   await signup.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByRole("status")).toContainText("Check your email");
   const inbox = (process.env.MAILPIT_URL || "http://127.0.0.1:8025") + "/api/v1";
@@ -31,6 +34,9 @@ test("registers a unique username, verifies email, renews access and deletes the
   await page.locator("#sign-in").getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByText("1 day streak")).toBeVisible();
+  await expect(page.getByRole("heading",{name:"Set up your profile"})).toBeVisible();
+  await page.getByRole("button",{name:"Skip for now"}).click();
+  await expect(page.getByRole("heading",{name:"Set up your profile"})).toBeHidden();
   await expect(page.getByText("Account security")).toBeHidden();
   await page.locator(".profile-menu > summary").click();
   await expect(page.getByText("Account security")).toBeVisible();

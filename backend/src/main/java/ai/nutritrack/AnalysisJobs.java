@@ -64,6 +64,34 @@ class AnalysisJobs {
             }).optional().orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
     }
 
+    @GetMapping("/photos")
+    java.util.List<PhotoEntry> gallery(Principal principal) {
+        if(!media.enabled()) return java.util.List.of();
+        return db.sql("""
+            SELECT j.id,j.created_at AS uploaded_at,j.expires_at,m.id AS meal_id,m.name AS meal_name
+            FROM analysis_jobs j LEFT JOIN meal_photo_links p ON p.owner=j.owner AND p.job_id=j.id
+            LEFT JOIN meals m ON m.owner=p.owner AND m.id=p.meal_id
+            WHERE j.owner=:owner AND j.media_key IS NOT NULL AND j.expires_at>now()
+            ORDER BY j.created_at DESC LIMIT 100
+            """).param("owner",principal.getName()).query(PhotoEntry.class).list();
+    }
+
+    record PhotoEntry(UUID id,java.time.OffsetDateTime uploadedAt,java.time.OffsetDateTime expiresAt,UUID mealId,String mealName) {}
+
+    @GetMapping(value="/{id}/image",produces="image/jpeg")
+    org.springframework.http.ResponseEntity<byte[]> image(Principal principal,@PathVariable UUID id) {
+        if(!media.enabled()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        String key=db.sql("SELECT media_key FROM analysis_jobs WHERE owner=:owner AND id=:id AND expires_at>now() AND media_key IS NOT NULL")
+            .param("owner",principal.getName()).param("id",id).query(String.class).optional()
+            .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
+        try {
+            return org.springframework.http.ResponseEntity.ok().cacheControl(org.springframework.http.CacheControl.noStore())
+                .contentType(org.springframework.http.MediaType.IMAGE_JPEG).body(media.read(key));
+        } catch(software.amazon.awssdk.services.s3.model.NoSuchKeyException expired) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        }
+    }
+
     @GetMapping("/{id}/photo")
     java.util.Map<String,String> photo(Principal principal, @PathVariable UUID id) {
         if (!media.enabled()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);

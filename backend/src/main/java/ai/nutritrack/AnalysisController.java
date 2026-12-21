@@ -41,8 +41,8 @@ class AnalysisController {
         return guarded(principal, () -> inference.analyze(text, hasPhoto ? photo : null));
     }
 
-    String explain(Principal principal, AssistantController.Topic topic, NutritionController.Dashboard summary) {
-        return guarded(principal, () -> inference.explain(topic, summary));
+    String explain(Principal principal, AssistantController.Topic topic, NutritionController.Dashboard summary, String question, AssistantController.Context context) {
+        return guarded(principal, () -> inference.explain(topic, summary,question,context));
     }
 
     private <T> T guarded(Principal principal, Supplier<T> operation) {

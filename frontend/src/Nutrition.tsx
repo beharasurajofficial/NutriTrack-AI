@@ -3,7 +3,7 @@ import { create } from "./api";
 
 const display = (value: number | null | undefined) => value == null ? "—" : new Intl.NumberFormat().format(value);
 interface DayTotal { date: string; meals: number; kcal: number; proteinG: number | null; carbsG: number | null; fatG: number | null; incomplete: number }
-export interface Dashboard { day: DayTotal; history: DayTotal[]; calorieTarget: number | null; remainingKcal: number | null; expenditureKcal: number | null; expenditureSensitivityLowKcal?: number | null; expenditureSensitivityHighKcal?: number | null; balanceKcal: number | null; proteinTargetG: number | null; carbsTargetG: number | null; fatTargetG: number | null; latestWeightKg?:number|null }
+export interface Dashboard { day: DayTotal; history: DayTotal[]; calorieTarget: number | null; remainingKcal: number | null; expenditureKcal: number | null; expenditureSensitivityLowKcal?: number | null; expenditureSensitivityHighKcal?: number | null; balanceKcal: number | null; proteinTargetG: number | null; carbsTargetG: number | null; fatTargetG: number | null; latestWeightKg?:number|null; goalAdjustmentKcal?:number }
 export function NutritionSummary({ result }: { result?: Dashboard | null }) {
   if (!result) return null;
   const { history } = result;
@@ -25,23 +25,25 @@ export function NutritionSummary({ result }: { result?: Dashboard | null }) {
   </>;
 }
 
-export function NutritionAssistant({ date, disabled, onSessionExpired }: { date: string; disabled: boolean; onSessionExpired: (message: string) => void }) {
+export function NutritionAssistant({ date, disabled, mode="nutrition", onSessionExpired }: { date: string; disabled: boolean; mode?:"nutrition"|"fitness"; onSessionExpired: (message: string) => void }) {
   const [answer, setAnswer] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function ask(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const topic = new FormData(event.currentTarget).get("topic");
+    const data=new FormData(event.currentTarget);
+    const topic=mode==="fitness"?"FITNESS":"NUTRITION";
+    const question=String(data.get("question")??"").trim();
     setBusy(true);
     setError("");
     setAnswer("");
     try {
-      const result = await create<{answer: string}>("/api/v1/assistant", { date, topic });
+      const result = await create<{answer: string}>("/api/v1/assistant", { date, topic, question });
       setAnswer(result.answer);
     } catch (failure) {
       if (failure instanceof Error && 'status' in failure && failure.status === 401) onSessionExpired(failure.message);
-      else if (failure instanceof Error && 'status' in failure && failure.status === 503) setError("The assistant is unavailable. Your nutrition summary is still available.");
+      else if (failure instanceof Error && 'status' in failure && failure.status === 503) setError("The assistant is unavailable. Your logs are still available.");
       else setError(failure instanceof Error ? failure.message : 'Assistant unavailable.');
     } finally {
       setBusy(false);
@@ -49,15 +51,11 @@ export function NutritionAssistant({ date, disabled, onSessionExpired }: { date:
   }
 
   return <details className="entry">
-    <summary>Nutrition assistant</summary>
+    <summary>{mode==="fitness"?"Ask about your fitness":"Ask about your nutrition"}</summary>
     <form className="entry" onSubmit={ask}>
-      <label>What would you like explained?<select name="topic">
-        <option value="INTAKE">Logged calories</option>
-        <option value="MACROS">Logged macros</option>
-        <option value="ENERGY">Estimated energy balance</option>
-        <option value="HISTORY">Seven-day logging pattern</option>
-      </select></label>
-      <button className="secondary" disabled={busy || disabled || !date}>{busy ? "Preparing summary…" : "Explain my logs"}</button>
+      <p className="muted">Ask about your own logs, progress or healthy habits for your goal.</p>
+      <label>Your question<textarea name="question" required maxLength={500} rows={3} placeholder={mode==="fitness"?"How can I build a consistent workout routine?":"What can I improve in my meals?"}/></label>
+      <button className="secondary" disabled={busy || disabled || !date}>{busy ? "Preparing summary…" : "Ask assistant"}</button>
     </form>
     {answer && <p role="status">{answer}</p>}
     {error && <p role="alert">{error}</p>}

@@ -56,10 +56,28 @@ class NutritionSummary(BaseModel):
     fatTargetG: int | None = None
 
 
+class WorkoutDay(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    date: CalendarDate
+    workouts: int
+    minutes: int
+    activeKcal: FiniteFloat | None = None
+
+
+class AssistantContext(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    goal: Literal["LOSE", "GAIN", "MAINTAIN"] | None = None
+    goalAdjustmentKcal: int = 0
+    workoutMinutes: int
+    workoutDays: list[WorkoutDay] = Field(max_length=7)
+
+
 class AssistantRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    topic: Literal["INTAKE", "MACROS", "ENERGY", "HISTORY"]
+    topic: Literal["INTAKE", "MACROS", "ENERGY", "HISTORY", "NUTRITION", "FITNESS"]
     summary: NutritionSummary
+    question: str | None = Field(default=None, max_length=500)
+    context: AssistantContext | None = None
 
 
 class AssistantReply(BaseModel):
@@ -111,7 +129,8 @@ async def analyze(
 @app.post("/v1/assistant", response_model=AssistantReply)
 def assistant(body: AssistantRequest) -> dict:
     try:
-        return {"answer": explain(body.topic, body.summary.model_dump(mode="json"))}
+        return {"answer": explain(body.topic, body.summary.model_dump(mode="json"), body.question,
+                                  body.context.model_dump(mode="json") if body.context else None)}
     except InferenceUnavailable as exc:
         if exc.reason != "model_disabled":
             logger.warning("Assistant inference unavailable: reason=%s", exc.reason)

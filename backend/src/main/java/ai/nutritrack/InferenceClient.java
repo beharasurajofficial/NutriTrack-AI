@@ -97,11 +97,11 @@ class InferenceClient {
             && value.compareTo(MAX_KCAL) <= 0);
     }
 
-    String explain(AssistantController.Topic topic, NutritionController.Dashboard summary) {
+    String explain(AssistantController.Topic topic, NutritionController.Dashboard summary, String question, AssistantController.Context context) {
         String requestId = UUID.randomUUID().toString();
         var reply = exchange(requestId, () -> client.post().uri("/v1/assistant").header("X-Request-ID", requestId)
             .contentType(MediaType.APPLICATION_JSON)
-            .body(new AssistantRequest(topic, AssistantSummary.from(summary))).retrieve().body(AssistantController.Answer.class));
+            .body(new AssistantRequest(topic, AssistantSummary.from(summary),question,context)).retrieve().body(AssistantController.Answer.class));
         if (reply == null || reply.answer() == null || reply.answer().isBlank() || reply.answer().length() > 2400) {
             throw unavailable();
         }
@@ -131,7 +131,7 @@ class InferenceClient {
         return new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "AI service unavailable");
     }
 
-    record AssistantRequest(AssistantController.Topic topic, AssistantSummary summary) {}
+    record AssistantRequest(AssistantController.Topic topic, AssistantSummary summary, String question, AssistantController.Context context) {}
 
     // Send only the established nutrition summary contract to the private AI service.
     record AssistantSummary(NutritionController.DayTotal day, Integer calorieTarget, BigDecimal remainingKcal,

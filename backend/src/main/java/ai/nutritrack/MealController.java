@@ -56,7 +56,7 @@ class MealController {
 
     @PostMapping("/meals")
     @Transactional
-    Meal addMeal(Principal principal, @Valid @RequestBody Meal incoming) {
+    Meal addMeal(Principal principal, @Valid @RequestBody Meal incoming, @RequestParam(required=false) UUID photoJob) {
         incoming = incoming.normalized();
         String owner = principal.getName();
         lockMeal(owner, incoming.id());
@@ -83,7 +83,24 @@ class MealController {
             .query(MealController::mapMeal).optional()
             .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT));
         if (!exists) replaceItems(owner, saved.id(), incoming.items());
+        if(photoJob!=null) attachPhoto(owner,saved.id(),photoJob);
         return withItems(owner, saved);
+    }
+
+    private void attachPhoto(String owner,UUID meal,UUID job) {
+        var existing=database.sql("SELECT job_id FROM meal_photo_links WHERE owner=:owner AND meal_id=:meal")
+            .param("owner",owner).param("meal",meal).query(UUID.class).optional();
+        if(existing.isPresent()){
+            if(!existing.get().equals(job)) throw new ResponseStatusException(HttpStatus.CONFLICT);
+            return;
+        }
+        int valid=database.sql("""
+            UPDATE analysis_jobs SET expires_at=created_at+interval '30 days',draft=NULL
+            WHERE owner=:owner AND id=:job AND state='READY' AND media_key IS NOT NULL AND expires_at>now()
+            """).param("owner",owner).param("job",job).update();
+        if(valid!=1||database.sql("INSERT INTO meal_photo_links VALUES (:owner,:meal,:job) ON CONFLICT DO NOTHING")
+            .param("owner",owner).param("meal",meal).param("job",job).update()!=1)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Photo is unavailable or already attached");
     }
 
     @PatchMapping("/meals/{id}")
@@ -179,6 +196,10 @@ class MealController {
     @Transactional
     void deleteMeal(Principal principal, @PathVariable UUID id) {
         lockMeal(principal.getName(),id);
+        database.sql("""
+            UPDATE analysis_jobs j SET expires_at=now() FROM meal_photo_links p
+            WHERE p.owner=:owner AND p.meal_id=:id AND j.owner=p.owner AND j.id=p.job_id
+            """).param("owner",principal.getName()).param("id",id).update();
         int removed = database.sql("DELETE FROM meals WHERE owner = :owner AND id = :id")
             .param("owner", principal.getName()).param("id", id).update();
         if (removed == 0) {

@@ -51,29 +51,57 @@ function handleSubmit(event: SubmitEvent, operation: (data: FormData, form: HTML
   initialSession.abort();
   const form = event.currentTarget as HTMLFormElement;
   const data = new FormData(form);
-  const button = (event.submitter as HTMLButtonElement | null) ?? form.querySelector("button")!;
+  const button = (event.submitter as HTMLButtonElement | null) ?? form.querySelector<HTMLButtonElement>("button:not([type=button])")!;
   button.disabled = true;
   showStatus("");
   return operation(data, form).catch((failure) => {
     showStatus(failure.message, true);
   }).finally(() => {
     const password = form.elements.namedItem('password');
-    if (password instanceof HTMLInputElement) password.value = '';
+    if (password instanceof HTMLInputElement) { password.value = ''; password.type='password'; const eye=form.querySelector('.password-eye');eye?.setAttribute('aria-label','Show password');eye?.setAttribute('aria-pressed','false'); }
     button.disabled = false;
   });
 }
 
+
+for (const button of document.querySelectorAll<HTMLButtonElement>(".password-eye")) {
+  const input=button.parentElement!.querySelector<HTMLInputElement>("input")!;
+  button.addEventListener("click",()=>{
+    const show=input.type==="password";
+    input.type=show?"text":"password";
+    button.setAttribute("aria-label",show?"Hide password":"Show password");
+    button.setAttribute("aria-pressed",String(show));
+  });
+}
+const signupForm=registration.querySelector("form")!;
+for(const input of signupForm.querySelectorAll<HTMLInputElement>("input")){
+  input.addEventListener("input",()=>{input.setCustomValidity("");if(status.getAttribute("role")==="alert")showStatus("");});
+  input.addEventListener("invalid",()=>{
+    let message=input.validationMessage;
+    if(input.name==="password")message=input.validity.valueMissing?"Enter a password.":"Password must contain at least 12 characters and no more than 72 UTF-8 bytes.";
+    if(input.name==="username")message="Username must contain 3–32 letters, digits or underscores.";
+    if(input.name==="email")message="Enter a valid email address.";
+    input.setCustomValidity(message);showStatus(message,true);
+  });
+}
+
 signIn.querySelector("form")!.addEventListener("submit", (event) => handleSubmit(event, async (data) => {
-  await write("/login", { body: new URLSearchParams(Array.from(data, ([name,value]) => [name,String(value)])) });
+  try { await write("/login", { body: new URLSearchParams(Array.from(data, ([name,value]) => [name,String(value)])) }); } catch(failure) {
+    if(failure instanceof Error&&"status" in failure&&failure.status===401)throw new Error("Incorrect username or password, or your email is not verified. Check your details or request a new verification link.");
+    throw failure;
+  }
   await showDashboard();
 }));
 
 registration.querySelector("form")!.addEventListener("submit", (event) => handleSubmit(event, async (data, form) => {
   try {
+    const password=String(data.get("password")??"");
+    if(password.length<12)throw new Error("Password must contain at least 12 characters.");
+    if(new TextEncoder().encode(password).length>72)throw new Error("Password must be no more than 72 UTF-8 bytes.");
     await create("/api/v1/auth/register", Object.fromEntries(data));
   } catch (failure) {
     if (failure instanceof Error && 'status' in failure && failure.status === 400) throw new Error("Check your email, username and password requirements.");
-    if (failure instanceof Error && 'status' in failure && failure.status === 409) throw new Error("That email or username is already registered.");
+    if (failure instanceof Error && 'status' in failure && failure.status === 409) throw new Error("An account with that email or username already exists. Sign in or reset your password.");
     throw failure;
   }
   form.reset();

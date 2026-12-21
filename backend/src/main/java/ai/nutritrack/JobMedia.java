@@ -40,6 +40,10 @@ class JobMedia {
             .url().toString();
     }
 
+    byte[] read(String key) {
+        return client.getObjectAsBytes(request -> request.bucket(bucket).key(key)).asByteArray();
+    }
+
     void delete(String key) {
         if (key != null && enabled()) client.deleteObject(request -> request.bucket(bucket).key(key));
     }

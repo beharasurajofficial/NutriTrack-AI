@@ -76,8 +76,13 @@ class NutritionController {
             """).param("owner", owner).param("date", date)
             .query((row, index) -> java.util.Optional.ofNullable(row.getObject("daily_kcal", Integer.class)))
             .optional().flatMap(value -> value).orElse(null);
+        BigDecimal latestWeight = database.sql("""
+            SELECT kg FROM weight_logs WHERE owner=:owner AND log_date<=:date
+            ORDER BY log_date DESC,created_at DESC,id DESC LIMIT 1
+            """).param("owner",owner).param("date",date).query(BigDecimal.class).optional().orElse(null);
         BigDecimal expenditure = estimateExpenditure(goals, owner, date, day.kcal());
-        if (target == null && expenditure != null && expenditure.signum()>0) target = expenditure.setScale(0,RoundingMode.HALF_UP).intValue();
+        int goalAdjustment = target == null ? WellnessGoalController.adjustment(WellnessGoalController.get(database,owner),latestWeight,goals.heightCm(),expenditure) : 0;
+        if (target == null && expenditure != null && expenditure.signum()>0) target = expenditure.setScale(0,RoundingMode.HALF_UP).intValue() + goalAdjustment;
         BigDecimal remaining = target == null ? null : BigDecimal.valueOf(target).subtract(day.kcal());
         BigDecimal balance = expenditure == null || day.meals() == 0 ? null : day.kcal().subtract(expenditure);
         Integer protein = goals.proteinTargetG();
@@ -89,12 +94,8 @@ class NutritionController {
         BigDecimal carbTarget = carbTarget(protein, fat, target);
         BigDecimal low = goals.equation() == null || expenditure == null ? null : expenditure.multiply(new BigDecimal("0.90")).setScale(0,RoundingMode.HALF_UP);
         BigDecimal high = goals.equation() == null || expenditure == null ? null : expenditure.multiply(new BigDecimal("1.10")).setScale(0,RoundingMode.HALF_UP);
-        BigDecimal latestWeight = database.sql("""
-            SELECT kg FROM weight_logs WHERE owner=:owner AND log_date<=:date
-            ORDER BY log_date DESC,created_at DESC,id DESC LIMIT 1
-            """).param("owner",owner).param("date",date).query(BigDecimal.class).optional().orElse(null);
         return new Dashboard(day, target, remaining, expenditure, balance, protein,
-            carbTarget, fat, history, low, high, latestWeight);
+            carbTarget, fat, history, low, high, latestWeight, goalAdjustment);
     }
 
     private Goals effectiveGoals(Principal principal, LocalDate date) {
@@ -197,5 +198,5 @@ class NutritionController {
                     BigDecimal carbsG, BigDecimal fatG, long incomplete) {}
     record Dashboard(DayTotal day, Integer calorieTarget, BigDecimal remainingKcal, BigDecimal expenditureKcal,
                      BigDecimal balanceKcal, Integer proteinTargetG, BigDecimal carbsTargetG, Integer fatTargetG,
-                     List<DayTotal> history, BigDecimal expenditureSensitivityLowKcal, BigDecimal expenditureSensitivityHighKcal, BigDecimal latestWeightKg) {}
+                     List<DayTotal> history, BigDecimal expenditureSensitivityLowKcal, BigDecimal expenditureSensitivityHighKcal, BigDecimal latestWeightKg, int goalAdjustmentKcal) {}
 }

@@ -253,8 +253,18 @@ def check_accounts(operator_login):
     assert exported["account"] == email and exported["profile"] == profile
     assert exported["meals"] == []
     assert exported["healthProfile"] == health and exported["profileAvatar"]["jpeg_base64"]
+    assert exported["wellnessGoal"]["status"] == "NEW"
     assert len(exported["loginDays"]) == 1
-    assert set(exported) == {"version", "account", "accountId", "username", "profile", "nutritionGoals", "nutritionGoalHistory", "calorieTargetHistory", "meals", "mealItems", "workouts", "workoutExercises", "weights", "activity", "loginDays", "healthProfile", "profileAvatar"}
+    assert set(exported) == {"version", "account", "accountId", "username", "profile", "nutritionGoals", "nutritionGoalHistory", "calorieTargetHistory", "meals", "mealItems", "workouts", "workoutExercises", "weights", "activity", "loginDays", "healthProfile", "profileAvatar", "wellnessGoal"}
+    setup = {"health":health,"weight":80,"weightId":str(uuid.uuid4()),"date":DAY,"goal":"LOSE","targetWeight":75}
+    assert request("/api/v1/wellness-goal","PUT",json.dumps(setup).encode(),headers=headers)["goal"]=="LOSE"
+    goal_dashboard=request("/api/v1/dashboard?date="+DAY)
+    assert goal_dashboard["goalAdjustmentKcal"]==-300
+    assert goal_dashboard["calorieTarget"]==heavier["calorieTarget"]-300
+    setup.update(goal="GAIN",targetWeight=85,weightId=str(uuid.uuid4()))
+    assert request("/api/v1/wellness-goal","PUT",json.dumps(setup).encode(),headers=headers)["goal"]=="GAIN"
+    assert request("/api/v1/dashboard?date="+DAY)["goalAdjustmentKcal"]==300
+    assert request("/api/v1/analyses/photos")==[]
     new_password = uuid.uuid4().hex
     request("/api/v1/account/password", "POST", json.dumps({"currentPassword": "wrong-password", "newPassword": new_password}).encode(), 400, headers)
     request("/api/v1/account/password", "POST", json.dumps({"currentPassword": password, "newPassword": new_password}).encode(), 204, headers)

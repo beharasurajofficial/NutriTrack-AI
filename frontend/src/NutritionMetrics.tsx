@@ -30,7 +30,7 @@ export function NutritionMetrics({result,onTarget}:{result:Dashboard|null;onTarg
       <div className="calorie-card-head"><h3>Total calories</h3><button type="button" className="secondary compact" onClick={onTarget}>Daily target</button></div>
       <div className="metric-value"><strong>{number(day.kcal)}</strong><span> / {number(result.calorieTarget)} kcal</span></div>
       <progress value={result.calorieTarget?Math.min(day.kcal,result.calorieTarget):0} max={result.calorieTarget||1} aria-label="Calorie target progress"/>
-      <p>{remaining(day.kcal,result.calorieTarget,"kcal")}</p>
+      <p>{remaining(day.kcal,result.calorieTarget,"kcal")}</p>{result.goalAdjustmentKcal!==0&&result.goalAdjustmentKcal!=null&&<p className="muted">Goal adjustment: {result.goalAdjustmentKcal>0?"+":""}{result.goalAdjustmentKcal} kcal from estimated maintenance</p>}
     </article>
     <div className="macro-cards">
       <MacroRing label="Protein" value={amount(day.proteinG)} target={result.proteinTargetG} color="#267768"/>
