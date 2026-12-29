@@ -1,0 +1,82 @@
+# Competition verification and scorecard
+
+This is an evidence-based, unofficial evaluation against the owner's supplied competition rubric. The application baseline is the published MIT-licensed release [`d25beb7`](https://github.com/beharasurajofficial/NutriTrack-AI/releases/tag/v1.0.0-competition.1).
+
+## Camera and microphone
+
+| Check | Observation | Assessment |
+| --- | --- | --- |
+| Connected Windows computer | Device inventory reported an operational camera-class device and Realtek microphone endpoint | Hardware endpoints present; device model and microphone signal quality unverified |
+| Signed-in live HTTPS app, local camera | Opened preview; browser reported 640×480; Take photo returned “Photo ready. Estimate the meal or retake.” | Passed live local capture; frame was discarded without uploading or saving a meal |
+| Browser speech button | Dictation transitioned to Stop dictation, then returned “Dictation was unavailable. You can type your description.” | Failure recovery observed; actual spoken-word transcription unverified |
+| Physical iPhone camera and microphone | Prior CI uses mobile WebKit emulation | Physical mobile-device verification remains open |
+| Additional Chromium regression tests | Initial feature commit `f202bd8` added simulated camera capture, retake and review, denied camera fallback, simulated speech results and error handling. [Initial CI](https://github.com/beharasurajofficial/NutriTrack-AI/actions/runs/52536783639) found a Playwright worker configuration error. [Second CI](https://github.com/beharasurajofficial/NutriTrack-AI/actions/runs/52537996290) passed eight tests and found an ambiguous picker locator. Both test issues were corrected. | Final CI results and change history are linked in [PR #7](https://github.com/beharasurajofficial/NutriTrack-AI/pull/7) |
+
+Speech recognition depends on the browser's speech provider and permission state. The live result does not establish which component caused the unavailable service. A physical-device speech test should use a short known phrase, verify the resulting text, and stop dictation before saving any data.
+
+## Food photo benchmark
+
+Eight image-only requests were evaluated against Google Research's publicly licensed [Nutrition5k](https://github.com/google-research-datasets/Nutrition5k) overhead test photos and the corresponding weighed dish metadata. Source attribution: Thames, Q. et al., *Nutrition5k: Towards Automatic Nutritional Understanding of Generic Food*, CVPR 2021, pp. 8903–8911, [paper](https://openaccess.thecvf.com/content/CVPR2021/html/Thames_Nutrition5k_Towards_Automatic_Nutritional_Understanding_of_Generic_Food_CVPR_2021_paper.html). Dataset released under Creative Commons v4.0 as identified by its authors. No private user photos or logs were used; photographs are not included in this repository.
+
+### Method
+
+- Read the official `dish_ids/splits/depth_test_ids.txt` and both dish metadata CSVs from `https://storage.googleapis.com/nutrition5k_dataset/nutrition5k_dataset/`.
+- Filter to test IDs with positive reference mass and calories, sort the resulting 506 IDs, and select eight evenly spaced midpoint indices `floor((2i+1) × 506 / 16)`, for `i=0…7`. Selection was fixed before inference.
+- Load `imagery/realsense_overhead/<dish_id>/rgb.png` for each selected dish. Submit the photo alone to the deployed Python `/v1/vision/analyze` endpoint via the existing EC2 host. No reference labels, calorie values, or weight hints were provided to the model.
+- Use the returned `kcal`, `gramsMin`, `gramsMax`, `name` and ingredients, retaining null estimates as abstentions. Confirm reference ingredient names independently from original CSV columns after inference.
+- Compute mean absolute calorie error, mean absolute percentage error, weighted absolute percentage error (total absolute error / total reference calories), median absolute percentage error and midpoint mass error over numerical predictions. Report numeric coverage and range coverage separately. The official dataset has incremental plates and a narrow cafeteria distribution; this small sample is illustrative and does not establish generalized accuracy.
+
+Model `apac.amazon.nova-lite-v1:0`, prompt `meal-draft-v1.1`, live deployment `d25beb7`. SSM inference command `4119fe2f-bac5-4cb6-a0a1-871ebbc74a86`; independent ground-truth extraction `a0f18437-73aa-4cf4-82f9-8e97ce736312`.
+
+| Dish ID | Reference food summary | Model label | Ref kcal | Est kcal | Ref g | Est g range |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| dish_1558113430 | Mixed greens | Sautéed spinach with carrots | 7.84 | 45 | 28 | 100–150 |
+| dish_1558717604 | Apple | Single apple | 73.84 | 95 | 142 | 180–200 |
+| dish_1560444931 | Watermelon, honeydew, pineapple and scrambled egg | Fruit and egg scramble | 112.66 | 250 | 200 | 200–300 |
+| dish_1561661377 | Chicken, green beans, Caesar salad and other ingredients | Chicken, green beans, and salad | 306.33 | 350 | 294 | 250–400 |
+| dish_1562788506 | Corn on the cob | Two pieces of corn | 114.59 | 15.6 | 108 | 10–20 |
+| dish_1563998210 | Chicken, wheat berry, mushroom and seasonings | Unknown food | 148.09 | — | 91 | — |
+| dish_1565711453 | Scrambled eggs | Scrambled eggs | 198.32 | 150 | 134 | 100–150 |
+| dish_1566849955 | Olives, onions, cherry tomatoes, carrots | Raw carrot, onion, and tomato salad | 147.17 | 50 | 288 | 100–200 |
+
+| Metric | Observed result |
+| --- | ---: |
+| Photo requests completed | 8/8 |
+| Numerical calorie estimates | 7/8 (87.5%) |
+| Largest reference ingredient identifiable in the model output, manually reviewed exact/common synonyms | 6/8 (75%) |
+| Mean absolute calorie error (7 numerical estimates) | 69.11 kcal |
+| Mean absolute percentage error | 116.51% |
+| Median absolute percentage error | 66.03% |
+| Weighted absolute percentage error | 50.36% |
+| Mean absolute midpoint mass error | 66.57 g |
+| True mass within returned range | 3/7 (42.86%) |
+| Mean inference request latency (8 responses) | 1.64 s |
+
+One very low-calorie plate inflated mean percentage error; weighted and median errors remain substantial. The model identified many dominant foods but missed ingredients and frequently misestimated portion size. It abstained on one chicken dish instead of inventing a numeric estimate. Continue to require review and correction; use explicit portion information or catalog references to improve estimates. Do not treat the test as medical accuracy validation or extrapolate it beyond the eight research photos.
+
+## Submission compliance
+
+| Requirement | Status | Evidence |
+| --- | --- | --- |
+| Public repository with meaningful commits | Satisfied | [Public repository and history](https://github.com/beharasurajofficial/NutriTrack-AI/commits/main/) |
+| AGENTS.md | Satisfied | [Repository instructions](https://github.com/beharasurajofficial/NutriTrack-AI/blob/main/AGENTS.md) |
+| Codex Evidence Pack and model discipline | Partial | [Evidence Pack](CODEX-EVIDENCE.md) includes verified development and validation records; historical exact model/effort settings remain unavailable |
+| Live URL or runnable release | Satisfied | [Live app](https://nutritrack.100-61-193-138.sslip.io/) and [MIT release](https://github.com/beharasurajofficial/NutriTrack-AI/releases/tag/v1.0.0-competition.1) |
+| Valid submission within one month | Unverified | Owner supplied workshop date December 30, 2026; corresponding calendar-month date January 30, 2027; submission portal receipt not provided |
+
+## Strict estimated judging score
+
+| Criterion | Maximum | Current | Potential | Confidence | Primary deductions |
+| --- | ---: | ---: | ---: | --- | --- |
+| Lifecycle Coverage and Depth | 30 | 28 | 29 | High | Physical mobile validation, formal submission and limited representative validation |
+| Codex Capability Use and Fit | 25 | 23 | 24 | High | Some historical prompts and independent reviews lack direct records |
+| Model and Reasoning-Effort Discipline | 20 | 11 | 18 | Medium | Historical exact Codex selector/settings and reasons unavailable; product model and bounded evaluations are documented |
+| Working Result and Engineering Craft | 15 | 11 | 15 | High | Substantial photo portion/calorie error; live speech service unavailable; one open moderate dependency advisory |
+| Problem Worth Solving and Originality | 10 | 9 | 9 | High | Strong integrated workflow and Sentinel; independent user outcome studies unavailable |
+| **Total** | **100** | **82** | **95** | **Medium-high** | Potential is conditional on measured quality gains and genuine additional evidence |
+
+The public runnable candidate is suitable for demonstrating the architecture and engineering work. The mandatory submission receipt, exact historical Codex settings and real speech/device evidence are unverified. GitHub Dependabot reports [GHSA-rr9w-vmjp-9cg9](https://github.com/beharasurajofficial/NutriTrack-AI/security/dependabot/1) affecting Pillow ImageMath, with medium severity and no patched version reported by GitHub at verification time; check for a fix and review the application's image processing scope before public rollout. The application performs image preparation with Pillow and OpenCV; the known advisory should remain documented until resolved.
+
+AWS reported the $20 monthly budget, $0 actual spend and $2.059 forecast. The independent SNS subscription to the requested owner email remains pending recipient confirmation. Sentinel's direct SES test had previously been accepted and the deployment watchdog was verified.
+
+Highest-impact improvements for judging are collecting genuine Codex model/effort records, improving portion estimates against a wider locked photo set, verifying live dictation on a supported physical browser, resolving or documenting the dependency advisory, and submitting on time with a demonstration recording. Further unrelated features are lower priority.

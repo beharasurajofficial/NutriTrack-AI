@@ -2,6 +2,79 @@ import { expect, test } from "@playwright/test";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 
+// This file runs only in the Chromium project; use deterministic media hardware.
+test.use({launchOptions:{args:["--use-fake-device-for-media-stream","--use-fake-ui-for-media-stream"]}});
+
+async function openMealEntry(page) {
+  await page.goto("http://localhost:8080");
+  await page.locator("#sign-in").getByLabel("Username or email", {exact:true}).fill(process.env.PILOT_USERNAME);
+  await page.locator("#sign-in").getByLabel("Password", {exact:true}).fill(process.env.PILOT_PASSWORD);
+  await page.getByRole("button", {name:"Sign in",exact:true}).click();
+  const setup = page.getByRole("button", {name:"Skip for now"});
+  if (await setup.isVisible()) await setup.click();
+  await page.getByRole("button", {name:"Log meals",exact:true}).click();
+}
+
+test.describe("device capture with a simulated Chromium camera", () => {
+  test("captures a frame, stops the camera, retakes and reviews the draft", async ({page}) => {
+    await openMealEntry(page);
+    await page.getByRole("button",{name:"Camera Capture a meal"}).click();
+    await page.getByRole("button",{name:"Camera on this device"}).click();
+    const open=page.getByRole("button",{name:"Open live camera / retake"});
+    const video=page.locator("video.camera-preview");
+    await open.click();
+    await expect.poll(()=>video.evaluate(v=>v.videoWidth)).toBeGreaterThan(0);
+    await page.getByRole("button",{name:"Take photo"}).click();
+    await expect(page.getByText("Photo ready. Estimate the meal or retake.")).toBeVisible();
+    await expect.poll(()=>video.evaluate(v=>v.srcObject===null)).toBe(true);
+    await open.click();
+    await expect.poll(()=>video.evaluate(v=>v.videoWidth)).toBeGreaterThan(0);
+    await page.getByRole("button",{name:"Take photo"}).click();
+    await expect(page.getByText("Photo ready. Estimate the meal or retake.")).toBeVisible();
+    await page.getByRole("button",{name:"Estimate meal"}).click();
+    await expect(page.getByRole("heading",{name:"Review meal estimate"})).toBeVisible({timeout:90000});
+    const preview=page.getByRole("img",{name:"Uploaded meal photo preview"});
+    await expect(preview).toBeVisible();
+    await expect.poll(()=>preview.evaluate(img=>img.naturalWidth)).toBeGreaterThan(0);
+  });
+});
+
+test("dictation updates the editable description and recovers from speech errors", async ({page}) => {
+  await page.addInitScript(()=>{
+    class TestRecognition {
+      start() { window.testRecognition=this; }
+      stop() { this.onend?.(); }
+      abort() { this.onend?.(); }
+    }
+    window.SpeechRecognition=TestRecognition;
+  });
+  await openMealEntry(page);
+  const text=page.getByLabel("Describe a meal");
+  await text.fill("Lunch:");
+  const dictate=page.getByRole("button",{name:"Dictate meal description"});
+  await dictate.click();
+  await expect(page.getByRole("button",{name:"Stop dictation"})).toBeVisible();
+  await page.evaluate(()=>{window.testRecognition.onresult({results:[[{transcript:"rice and dal"}]]});window.testRecognition.onend();});
+  await expect(text).toHaveValue("Lunch: rice and dal");
+  await dictate.click();
+  await page.evaluate(()=>{window.testRecognition.onerror();window.testRecognition.onend();});
+  await expect(page.getByText("Dictation was unavailable. You can type your description.")).toBeVisible();
+  await text.fill("Manual fallback");
+  await expect(text).toHaveValue("Manual fallback");
+});
+
+test("camera permission denial leaves the meal photo picker usable", async ({page}) => {
+  await page.addInitScript(()=>{
+    navigator.mediaDevices.getUserMedia=async()=>{throw new DOMException("Permission denied","NotAllowedError");};
+  });
+  await openMealEntry(page);
+  await page.getByRole("button",{name:"Camera Capture a meal"}).click();
+  await page.getByRole("button",{name:"Camera on this device"}).click();
+  await page.getByRole("button",{name:"Open live camera / retake"}).click();
+  await expect(page.getByText("Camera unavailable. Use the photo picker instead.")).toBeVisible();
+  await expect(page.locator(".capture-panel").getByLabel("Meal photo")).toBeEnabled();
+});
+
 test("registers a unique username, verifies email, renews access and deletes the participant", async ({ page, request }) => {
   const email = randomUUID() + "@example.test";
   const password = randomUUID();
