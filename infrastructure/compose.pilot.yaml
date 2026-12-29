@@ -32,6 +32,9 @@ services:
       PILOT_MEDIA_BUCKET: ${PILOT_MEDIA_BUCKET:-}
       AUTH_FROM: ${AUTH_FROM:-beharasurajofficial@gmail.com}
       AI_SERVICE_URL: ${AI_SERVICE_URL:-http://ai-service:8000}
+      PILOT_SENTINEL_ENABLED: "true"
+      PILOT_SENTINEL_DIAGNOSIS_ENABLED: "true"
+      PILOT_SENTINEL_EMAIL: ${PILOT_SENTINEL_EMAIL:-beharasurajofficial@gmail.com}
       PILOT_AI_DAILY_LIMIT: ${PILOT_AI_DAILY_LIMIT:-10}
       PILOT_USDA_API_KEY: ${PILOT_USDA_API_KEY:-}
     secrets:

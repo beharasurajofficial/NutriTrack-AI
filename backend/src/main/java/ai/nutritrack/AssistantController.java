@@ -12,12 +12,13 @@ class AssistantController {
     private final AnalysisController analysis;
     private final NutritionController nutrition;
     private final AnalyticsController analytics;
+    private final Sentinel sentinel;
     private final org.springframework.jdbc.core.simple.JdbcClient db;
 
-    AssistantController(AnalysisController analysis, NutritionController nutrition, AnalyticsController analytics, org.springframework.jdbc.core.simple.JdbcClient db) {
+    AssistantController(AnalysisController analysis, NutritionController nutrition, AnalyticsController analytics, org.springframework.jdbc.core.simple.JdbcClient db, Sentinel sentinel) {
         this.analysis = analysis;
         this.nutrition = nutrition;
-        this.analytics=analytics;this.db=db;
+        this.analytics=analytics;this.db=db;this.sentinel=sentinel;
     }
 
     @PostMapping
@@ -34,9 +35,16 @@ class AssistantController {
             .map(entry->new Turn(entry.question(),entry.answer())).toList():java.util.List.<Turn>of();
         var context=new Context(goal.goal(),dashboard.goalAdjustmentKcal(),report.workoutMinutes(),report.workoutDays(),previous);
         String response=analysis.explain(principal,question.topic(),dashboard,text,context);
-        if(personal) db.sql("INSERT INTO assistant_history(owner,mode,log_date,question,answer) VALUES (:owner,:mode,:date,:question,:answer)")
-            .param("owner",owner).param("mode",question.topic().name()).param("date",question.date())
-            .param("question",text).param("answer",response).update();
+        if(personal) {
+            try {
+                db.sql("INSERT INTO assistant_history(owner,mode,log_date,question,answer) VALUES (:owner,:mode,:date,:question,:answer)")
+                    .param("owner",owner).param("mode",question.topic().name()).param("date",question.date())
+                    .param("question",text).param("answer",response).update();
+            } catch (org.springframework.dao.DataAccessException failure) {
+                sentinel.assistantWriteFailed();
+                throw failure;
+            }
+        }
         return new Answer(response);
     }
 

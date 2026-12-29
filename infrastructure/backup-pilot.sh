@@ -14,4 +14,6 @@ docker exec nutritrack-pilot-db-1 pg_dump -U nutritrack -d nutritrack -Fc \
 test -s "$dump"
 key="backups/daily-$(date -u +%Y%m%dT%H%M%SZ).dump"
 aws s3 cp "$dump" "s3://nutritrack-pilot-backups-054041090758/$key" --region ap-south-1 --sse AES256 --only-show-errors
+date +%s > .backup-last-success.tmp
+mv .backup-last-success.tmp .backup-last-success
 echo "Encrypted database backup uploaded: $key"

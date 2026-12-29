@@ -34,6 +34,9 @@ services:
       AUTH_FROM: pilot@example.test
       AUTH_ORIGIN: http://localhost:8080
       PILOT_OPENAPI_ENABLED: "true"
+      PILOT_SENTINEL_ENABLED: "${PILOT_SENTINEL_ENABLED:-true}"
+      PILOT_SENTINEL_EMAIL: sentinel@example.test
+      PILOT_SENTINEL_INTERVAL_MS: "${PILOT_SENTINEL_INTERVAL_MS:-60000}"
       PILOT_SECURE_COOKIE: "false"
       AI_SERVICE_URL: http://ai-service:8000
       PILOT_AI_DAILY_LIMIT: ${PILOT_AI_DAILY_LIMIT:-30}

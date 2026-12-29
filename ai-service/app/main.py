@@ -142,3 +142,18 @@ def assistant(body: AssistantRequest) -> dict:
         if exc.reason != "model_disabled":
             logger.warning("Assistant inference unavailable: reason=%s", exc.reason)
         raise HTTPException(503, "Nutrition assistant unavailable") from exc
+
+
+class SentinelIncident(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    code: Literal["MEAL_TOTAL_MISMATCH", "INVALID_FITNESS_LOG", "AI_JOB_STALLED", "AI_JOB_FAILURE", "ASSISTANT_HISTORY_WRITE_FAILED", "AI_SERVICE_UNREACHABLE"]
+    affectedCount: int = Field(gt=0)
+
+
+@app.post("/v1/sentinel/diagnose")
+def sentinel_diagnose(body: SentinelIncident) -> dict:
+    from .inference import diagnose_incident
+    try:
+        return {"advice": diagnose_incident(body.code, body.affectedCount)}
+    except InferenceUnavailable as exc:
+        raise HTTPException(503, "Diagnostic unavailable") from exc

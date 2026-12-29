@@ -41,7 +41,7 @@ class SecurityConfiguration {
                 .dispatcherTypeMatchers(DispatcherType.ERROR, DispatcherType.ASYNC).permitAll()
                 .requestMatchers("/", "/index.html", "/assets/**", "/manifest.webmanifest", "/sw.js",
                     "/offline.html", "/icon.svg", "/icon-192.png", "/icon-512.png",
-                    "/api/v1/csrf", "/api/v1/session", "/api/v1/auth/register", "/api/v1/auth/verify", "/api/v1/auth/forgot",
+                    "/api/v1/health", "/api/v1/csrf", "/api/v1/session", "/api/v1/auth/register", "/api/v1/auth/verify", "/api/v1/auth/forgot",
                     "/api/v1/auth/resend", "/api/v1/auth/reset", "/api/v1/auth/refresh", "/logout",
                     "/api/v1/capture/redeem", "/api/v1/capture/upload", "/login").permitAll()
                 .anyRequest().authenticated(); })

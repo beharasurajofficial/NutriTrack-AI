@@ -28,8 +28,11 @@ jobs:
     env:
       PILOT_USERNAME: ci-pilot
       POSTGRES_PASSWORD: local-ci-db
+      PILOT_SENTINEL_INTERVAL_MS: '1000'
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -41,13 +44,16 @@ jobs:
           python -m pip install -r requirements.txt -r requirements-test.txt
           python -m pytest -q
       - name: Scan checked-out secrets
-        run: docker run --rm -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.24.3 dir /repo --redact --no-banner
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.24.3 dir /repo --redact --no-banner
+          docker run --rm -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.24.3 git /repo --redact --no-banner --log-opts='--all'
       - name: Validate pilot rollout files
         run: |
           bash -n infrastructure/load-pilot-secrets.sh
           bash -n infrastructure/check-pilot-backup.sh
           bash -n infrastructure/deploy-pilot.sh
           bash -n infrastructure/backup-pilot.sh
+          bash -n infrastructure/sentinel-watchdog.sh
           bash -n backend/mvnw
           PILOT_IMAGE=example.invalid/nutritrack@sha256:0000000000000000000000000000000000000000000000000000000000000000 \
             PILOT_AI_IMAGE=example.invalid/nutritrack@sha256:1111111111111111111111111111111111111111111111111111111111111111 \
@@ -60,6 +66,7 @@ jobs:
           echo "::add-mask::$hash"
           printf 'PILOT_PASSWORD=%s\nPILOT_PASSWORD_HASH={bcrypt}%s\n' "$password" "$hash" >> "$GITHUB_ENV"
       - run: docker compose up --build -d --wait
+      - run: python3 tests/sentinel_smoke.py
       - run: python3 tests/pilot_smoke.py
       - uses: actions/setup-node@v4
         with:

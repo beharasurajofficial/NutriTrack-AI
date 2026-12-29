@@ -1,0 +1,8 @@
+[Unit]
+Description=NutriTrack Sentinel independent host watchdog
+After=network-online.target docker.service
+[Service]
+Type=oneshot
+ExecStart=/opt/nutritrack/sentinel-watchdog.sh
+User=root
+TimeoutStartSec=100

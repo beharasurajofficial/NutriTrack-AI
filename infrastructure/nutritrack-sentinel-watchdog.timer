@@ -1,0 +1,9 @@
+[Unit]
+Description=Run NutriTrack Sentinel watchdog every two minutes
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=2min
+AccuracySec=15s
+Unit=nutritrack-sentinel-watchdog.service
+[Install]
+WantedBy=timers.target

@@ -177,3 +177,15 @@ def explain(topic: str, summary: dict, question: str | None = None, context: dic
     if not answer or len(answer) > 2400:
         raise InferenceUnavailable("invalid_assistant_answer")
     return answer
+
+
+def diagnose_incident(code: str, affected_count: int) -> str:
+    if not _model():
+        raise InferenceUnavailable("model_disabled")
+    prompt = ("You are a read-only NutriTrack operations assistant. Given only a fixed incident code and count, "
+              "state possible causes and safe investigation steps in under 1000 characters. Mark hypotheses as uncertain. "
+              "Do not invent logs, user records, credentials, or recommend automatic destructive changes.")
+    answer = _converse(prompt, [{"text": json.dumps({"code": code, "affectedCount": affected_count})}])
+    if not answer or len(answer) > 1000:
+        raise InferenceUnavailable("invalid_diagnostic")
+    return answer
