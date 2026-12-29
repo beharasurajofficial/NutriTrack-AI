@@ -106,6 +106,7 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
   }
   const [cameraPhoto, setCameraPhoto] = useState<File | null>(null);
   const [description, setDescription] = useState("");
+  const [voiceBusy, setVoiceBusy] = useState(false);
   const [account, setAccount] = useState<{operator: boolean; username: string; email?:string} | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
 
@@ -353,11 +354,16 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
           <form onSubmit={(event) => submit(event, async (data) => {
             const input = new FormData();
             const description = String(data.get("description") ?? "").trim();
+            const measured = String(data.get("measuredGrams") ?? "").trim();
+            const knownGrams = measured ? Number(measured) : undefined;
             const selectedPhoto = data.get("photo");
             const photo = cameraPhoto ?? (selectedPhoto instanceof File ? selectedPhoto : null);
             if (!description && !photo?.size) throw new Error("Enter a meal description or choose a photo.");
             if ((photo?.size ?? 0) > 8 * 1024 * 1024) throw new Error("Choose a photo smaller than 8 MB.");
-            if (description) input.append("description", description);
+            if (knownGrams!==undefined && (!Number.isFinite(knownGrams) || knownGrams<1 || knownGrams>9999)) throw new Error("Enter a measured portion between 1 and 9999 g.");
+            const context = [knownGrams!==undefined ? `Measured total meal weight: ${knownGrams} g.` : "", description].filter(Boolean).join(" ");
+            if (context.length>500) throw new Error("Shorten the meal description before adding a measured portion.");
+            if (context) input.append("description", context);
             if (photo?.size) input.append("photo", photo);
             const id = crypto.randomUUID();
             input.append("id", id);
@@ -367,13 +373,17 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
               job = await request<Job>(api + "/analyses/" + id);
             }
             if (job.state !== "READY" || !job.draft) throw new Error("Meal analysis could not finish. Try again or log manually.");
-            useDraft({...job.draft,analysisJobId:id,photoAvailable:job.photoAvailable});
+            useDraft({...job.draft,portionGrams:knownGrams,analysisJobId:id,photoAvailable:job.photoAvailable});
           })}>
-            {captureType === "description" && <VoiceDescription value={description} onChange={setDescription} disabled={busy} />}
+            {captureType === "description" && <VoiceDescription value={description} onChange={setDescription} disabled={busy} onBusyChange={setVoiceBusy} />}
             {["file","device"].includes(captureType) && <label>Meal photo<input key={captureType+":"+photoInputRevision} name="photo" type="file" accept="image/jpeg,image/png"
               capture={captureType === "device" ? "environment" : undefined} onChange={() => setCameraPhoto(null)} /></label>}
             {captureType === "device" && <LiveCamera disabled={busy} onPhoto={setCameraPhoto} />}
-            <button className="secondary" disabled={busy}>Estimate meal</button>
+            {["file","device"].includes(captureType) && <label>Meal details (optional)<textarea name="description" rows={2} maxLength={450} value={description}
+              onChange={event=>setDescription(event.target.value)} placeholder="Ingredients, preparation or portions you know" /></label>}
+            <label>Measured total portion (g, optional)<input key={captureType+":"+photoInputRevision} name="measuredGrams" type="number" min="1" max="9999" step="0.01" placeholder="e.g. 250" />
+              <small>Enter the food weight if you know it. This helps the AI estimate total calories.</small></label>
+            <button className="secondary" disabled={busy||voiceBusy}>Estimate meal</button>
           </form>
           </section>
           {captureType === "barcode" && <section className="card"><h3>Find packaged food</h3><BarcodeLookup disabled={busy} onDraft={useDraft} onSessionExpired={onSignInRequired} /></section>}
@@ -417,10 +427,11 @@ function Dashboard({ onSignInRequired }: { onSignInRequired: (message?: string) 
                 sourceRef: "USDA FDC " + match.fdcId + " / " + match.sourceRevision, portionGrams: grams,
                 notes: "Catalog estimate for the selected portion. Check the recipe before saving.",analysisJobId:photoJob??undefined,photoAvailable:!!photoJob});
             }}>
-              <label>Catalog portion (grams)<input name="grams" type="number" required min="0.01" max="9999" step="0.01" /></label>
+              <label>Catalog portion (grams)<input key={draft.analysisJobId+":"+draft.catalogMatch.fdcId} name="grams" type="number" required min="0.01" max="9999" step="0.01" defaultValue={draft.portionGrams} /></label>
               <button disabled={busy}>Use catalog nutrition values</button>
             </form>
           </details>}
+          {draft?.portionGrams!=null && <p className="muted">Portion provided: {draft.portionGrams} g. Verify the calorie estimate against this weight.</p>}
           {draft?.source === "bedrock" && <div className="entry">
             {(draft.gramsMin != null || draft.gramsMax != null) && <p>Estimated portion: {
               draft.gramsMin != null && draft.gramsMax != null ? draft.gramsMin + "–" + draft.gramsMax :

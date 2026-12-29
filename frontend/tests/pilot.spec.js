@@ -31,36 +31,44 @@ test.describe("device capture with a simulated Chromium camera", () => {
     await expect.poll(()=>video.evaluate(v=>v.videoWidth)).toBeGreaterThan(0);
     await page.getByRole("button",{name:"Take photo"}).click();
     await expect(page.getByText("Photo ready. Estimate the meal or retake.")).toBeVisible();
+    await page.getByLabel("Measured total portion (g, optional)").fill("100");
     await page.getByRole("button",{name:"Estimate meal"}).click();
     await expect(page.getByRole("heading",{name:"Review meal estimate"})).toBeVisible({timeout:90000});
+    await expect(page.getByText("Portion provided: 100 g.",{exact:false})).toBeVisible();
     const preview=page.getByRole("img",{name:"Uploaded meal photo preview"});
     await expect(preview).toBeVisible();
     await expect.poll(()=>preview.evaluate(img=>img.naturalWidth)).toBeGreaterThan(0);
   });
 });
 
-test("dictation updates the editable description and recovers from speech errors", async ({page}) => {
-  await page.addInitScript(()=>{
-    class TestRecognition {
-      start() { window.testRecognition=this; }
-      stop() { this.onend?.(); }
-      abort() { this.onend?.(); }
-    }
-    window.SpeechRecognition=TestRecognition;
-  });
+test("dictation records simulated microphone audio, transcribes and recovers from provider errors", async ({page}) => {
   await openMealEntry(page);
   const text=page.getByLabel("Describe a meal");
   await text.fill("Lunch:");
   const dictate=page.getByRole("button",{name:"Dictate meal description"});
   await dictate.click();
   await expect(page.getByRole("button",{name:"Stop dictation"})).toBeVisible();
-  await page.evaluate(()=>{window.testRecognition.onresult({results:[[{transcript:"rice and dal"}]]});window.testRecognition.onend();});
-  await expect(text).toHaveValue("Lunch: rice and dal");
+  await page.waitForTimeout(500); // Let the simulated audio device collect a short recording.
+  await page.getByRole("button",{name:"Stop dictation"}).click();
+  await expect(text).toHaveValue("Lunch: rice and dal",{timeout:15000});
+  await page.route("**/api/v1/dictation",route=>route.fulfill({status:503,body:"{}"}));
   await dictate.click();
-  await page.evaluate(()=>{window.testRecognition.onerror();window.testRecognition.onend();});
-  await expect(page.getByText("Dictation was unavailable. You can type your description.")).toBeVisible();
+  await expect(page.getByRole("button",{name:"Stop dictation"})).toBeVisible();
+  await page.waitForTimeout(500);
+  await page.getByRole("button",{name:"Stop dictation"}).click();
+  await expect(page.getByText("Transcription could not finish. Try again or type your description.")).toBeVisible();
   await text.fill("Manual fallback");
   await expect(text).toHaveValue("Manual fallback");
+});
+
+test("microphone permission denial offers an actionable retry", async ({page}) => {
+  await page.addInitScript(()=>{
+    navigator.mediaDevices.getUserMedia=async()=>{throw new DOMException("Permission denied","NotAllowedError");};
+  });
+  await openMealEntry(page);
+  await page.getByRole("button",{name:"Dictate meal description"}).click();
+  await expect(page.getByText("Microphone permission was denied. Allow microphone access and try again.")).toBeVisible();
+  await page.getByLabel("Describe a meal").fill("Manual meal");
 });
 
 test("camera permission denial leaves the meal photo picker usable", async ({page}) => {
@@ -233,18 +241,6 @@ test("loads only the public entry script and session probe when signed out", asy
 });
 
 test("confirms a photo draft, records fitness, and keeps user data out of offline caches", async ({ page, context }) => {
-  await page.addInitScript(() => {
-    window.SpeechRecognition = class {
-      start() {
-        queueMicrotask(() => {
-          this.onresult?.({ results: [[{ transcript: "rice and lentils" }]] });
-          this.onend?.();
-        });
-      }
-      stop() { this.onend?.(); }
-      abort() { this.onend?.(); }
-    };
-  });
   await page.route("**/api/v1/foods/barcodes/3017620422003", (route) => route.fulfill({
     json: { name: "Example spread", kcalPer100: 500, proteinPer100: 5, carbsPer100: 50, fatPer100: 30 },
   }));
@@ -279,7 +275,10 @@ test("confirms a photo draft, records fitness, and keeps user data out of offlin
   await expect(page.getByLabel("Describe a meal")).toBeHidden();
   await page.getByRole("button", {name:"Log meals",exact:true}).click();
   await page.getByRole("button", { name: "Dictate meal description" }).click();
-  await expect(page.getByLabel("Describe a meal")).toHaveValue("rice and lentils");
+  await expect(page.getByRole("button",{name:"Stop dictation"})).toBeVisible();
+  await page.waitForTimeout(500);
+  await page.getByRole("button",{name:"Stop dictation"}).click();
+  await expect(page.getByLabel("Describe a meal")).toHaveValue("rice and dal");
   await page.getByRole("button", {name:"Barcode Packaged food"}).click();
   await page.getByText("Packaged food barcode", { exact: true }).click();
   await page.getByLabel("Barcode number").fill("3017620422003");
@@ -293,6 +292,7 @@ test("confirms a photo draft, records fitness, and keeps user data out of offlin
   await expect(page.getByText("Packaged food draft.", { exact: false })).toBeVisible();
 
   await page.getByRole("button", {name:"Upload photo Choose an image"}).click();
+  await page.getByLabel("Meal details (optional)").fill("");
   await page.locator("#root").getByLabel("Meal photo").setInputFiles(
     fileURLToPath(new URL("../public/icon-192.png", import.meta.url))
   );

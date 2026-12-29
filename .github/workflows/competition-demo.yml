@@ -1,0 +1,43 @@
+name: Record competition demo
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  record:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PILOT_USERNAME: competition-demo
+      POSTGRES_PASSWORD: disposable-demo-db
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate disposable demo login
+        run: |
+          password="$(openssl rand -hex 24)"
+          echo "::add-mask::$password"
+          hash="$(htpasswd -nbBC 12 unused "$password" | cut -d: -f2)"
+          echo "::add-mask::$hash"
+          printf 'PILOT_PASSWORD=%s\nPILOT_PASSWORD_HASH={bcrypt}%s\n' "$password" "$hash" >> "$GITHUB_ENV"
+      - run: docker compose up --build -d --wait
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Record synthetic demo on Chromium
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          node demo/competition-demo.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: competition-demo
+          path: frontend/demo-output/competition-demo.webm
+          if-no-files-found: error
+      - if: failure()
+        run: docker compose logs
+      - if: always()
+        run: docker compose down --volumes

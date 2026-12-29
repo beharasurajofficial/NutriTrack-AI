@@ -1,69 +1,142 @@
 import React, { useEffect, useRef, useState } from "react";
-import { request } from "./api";
+import { request, write } from "./api";
 import type { MealDraft } from "./mealTypes";
 
-interface SpeechResult { results: ArrayLike<ArrayLike<{ transcript: string }>> }
-interface Recognition {
-  lang: string; onresult: ((event: SpeechResult) => void) | null; onerror: (() => void) | null; onend: (() => void) | null;
-  start(): void; stop(): void; abort(): void;
-}
 interface BarcodeDetectorInstance { detect(bitmap: ImageBitmap): Promise<{rawValue: string}[]> }
 interface BarcodeDetectorConstructor {
   new(options: { formats: string[] }): BarcodeDetectorInstance;
   getSupportedFormats(): Promise<string[]>;
 }
-type CaptureWindow = Window & { SpeechRecognition?: new() => Recognition; webkitSpeechRecognition?: new() => Recognition; BarcodeDetector?: BarcodeDetectorConstructor };
+type CaptureWindow = Window & { BarcodeDetector?: BarcodeDetectorConstructor };
 const captureWindow = window as CaptureWindow;
 interface Product { name: string; kcalPer100: number | null; proteinPer100: number | null; carbsPer100: number | null; fatPer100: number | null }
-export function VoiceDescription({ value, onChange, disabled }: {value: string; onChange: (value:string)=>void; disabled: boolean}) {
-  const [listening, setListening] = useState(false);
+type VoiceRecording = {
+  context: AudioContext;
+  stream: MediaStream;
+  source: MediaStreamAudioSourceNode;
+  recorder: AudioWorkletNode;
+  chunks: ArrayBuffer[];
+  timeout: ReturnType<typeof setTimeout>;
+};
+
+export function VoiceDescription({ value, onChange, disabled, onBusyChange }: {value: string; onChange: (value:string)=>void; disabled: boolean; onBusyChange:(busy:boolean)=>void}) {
+  const [state, setState] = useState<"idle"|"starting"|"recording"|"transcribing">("idle");
   const [message, setMessage] = useState("");
-  const active = useRef<Recognition | null>(null);
-  const Recognition = captureWindow.SpeechRecognition ?? captureWindow.webkitSpeechRecognition;
+  const active = useRef<VoiceRecording | null>(null);
+  const operation = useRef<AbortController | null>(null);
+  const generation = useRef(0);
+  const latestValue = useRef(value);
+  latestValue.current = value;
+  useEffect(() => {
+    onBusyChange(state!=="idle");
+    return () => onBusyChange(false);
+  }, [state,onBusyChange]);
+
+  function release(recording: VoiceRecording) {
+    clearTimeout(recording.timeout);
+    recording.recorder.port.onmessage = null;
+    recording.source.disconnect();
+    recording.recorder.disconnect();
+    recording.stream.getTracks().forEach(track => track.stop());
+    void recording.context.close().catch(() => {});
+    if (active.current === recording) active.current = null;
+  }
 
   useEffect(() => () => {
-    if (active.current) {
-      active.current.onresult = null;
-      active.current.onerror = null;
-      active.current.onend = null;
-      active.current.abort();
-    }
+    generation.current++;
+    operation.current?.abort();
+    if (active.current) release(active.current);
   }, []);
 
-  function dictate() {
-    if (active.current) {
-      active.current.stop();
+  async function finish(recording: VoiceRecording) {
+    if (active.current !== recording) return;
+    const sampleRate = recording.context.sampleRate;
+    const chunks = recording.chunks;
+    release(recording);
+    if (!chunks.length) {
+      setMessage("No audio was captured. Try speaking again or type your description.");
+      setState("idle");
       return;
     }
-    if (!Recognition) return;
-    const recognition = new Recognition();
-    recognition.lang = document.documentElement.lang || "en";
-    recognition.onresult = (event) => {
-      const transcript = event.results[0]?.[0]?.transcript ?? "";
-      const description = [value.trim(), transcript.trim()].filter(Boolean).join(" ");
-      onChange(description.slice(0, 500));
-      if (description.length > 500) setMessage("The description is limited to 500 characters.");
-    };
-    recognition.onerror = () => setMessage("Dictation was unavailable. You can type your description.");
-    recognition.onend = () => {
-      active.current = null;
-      setListening(false);
-    };
+    const controller = new AbortController();
+    operation.current = controller;
+    setState("transcribing");
+    setMessage("Transcribing your recording…");
     try {
-      recognition.start();
-      active.current = recognition;
-      setMessage("");
-      setListening(true);
-    } catch {
-      setMessage("Dictation was unavailable. You can type your description.");
+      const data = new FormData();
+      data.append("audio", new Blob(chunks, {type:"application/octet-stream"}), "meal.pcm");
+      data.append("sampleRate", String(sampleRate));
+      const result = await write<{text:string}>("/api/v1/dictation", {body:data,signal:controller.signal});
+      if (controller.signal.aborted) return;
+      if (!result.text.trim()) {
+        setMessage("No speech was recognized. Speak clearly and try again.");
+        return;
+      }
+      const description = [latestValue.current.trim(), result.text.trim()].filter(Boolean).join(" ");
+      onChange(description.slice(0,500));
+      setMessage(description.length>500 ? "Description limited to 500 characters." : "Transcription ready. Review before estimating.");
+    } catch (failure) {
+      if (!controller.signal.aborted) {
+        setMessage((failure as {status?:number}).status===429 ? "Today's AI limit is reached. You can type your description." :
+          "Transcription could not finish. Try again or type your description.");
+      }
+    } finally {
+      if (!controller.signal.aborted) setState("idle");
+      if (operation.current===controller) operation.current=null;
+    }
+  }
+
+  async function start() {
+    const attempt = ++generation.current;
+    setState("starting");
+    setMessage("");
+    let context: AudioContext | undefined;
+    let stream: MediaStream | undefined;
+    try {
+      try { context = new AudioContext({sampleRate:16000}); }
+      catch { context = new AudioContext(); }
+      await context.resume();
+      stream = await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true},video:false});
+      if (generation.current!==attempt) throw new Error("Cancelled");
+      await context.audioWorklet.addModule("/pcm-recorder.js");
+      if (generation.current!==attempt) throw new Error("Cancelled");
+      const source = context.createMediaStreamSource(stream);
+      const recorder = new AudioWorkletNode(context,"pcm-recorder", {channelCount:1,channelCountMode:"explicit"});
+      const recording: VoiceRecording = {context,stream,source,recorder,chunks:[],timeout:setTimeout(()=>recorder.port.postMessage("stop"),15000)};
+      active.current = recording;
+      recorder.port.onmessage = event => {
+        if (active.current!==recording) return;
+        if (event.data==="done") void finish(recording);
+        else if (event.data instanceof ArrayBuffer) recording.chunks.push(event.data);
+      };
+      recorder.onprocessorerror = () => {
+        if (active.current!==recording) return;
+        release(recording);
+        setState("idle");
+        setMessage("Audio recording stopped unexpectedly. Retry or type your description.");
+      };
+      source.connect(recorder);
+      recorder.connect(context.destination); // Processor emits silence; keeps the audio graph running.
+      setState("recording");
+      setMessage("Speak now. Recording stops automatically after 15 seconds.");
+    } catch (failure) {
+      if (active.current && active.current.context===context) release(active.current);
+      else { stream?.getTracks().forEach(track=>track.stop()); if (context) void context.close().catch(()=>{}); }
+      if (generation.current===attempt) {
+        setState("idle");
+        setMessage((failure as DOMException).name==="NotAllowedError" ? "Microphone permission was denied. Allow microphone access and try again." :
+          "Microphone unavailable. Check browser permissions or type your description.");
+      }
     }
   }
 
   return <>
     <label>Describe a meal<textarea name="description" maxLength={500} rows={2} value={value}
-      onChange={(event) => onChange(event.target.value)} readOnly={listening} /></label>
-    {Recognition && <button type="button" className="secondary" disabled={disabled}
-      onClick={dictate}>{listening ? "Stop dictation" : "Dictate meal description"}</button>}
+      onChange={(event) => onChange(event.target.value)} readOnly={state!=="idle"} /></label>
+    {typeof navigator.mediaDevices?.getUserMedia==="function" && typeof AudioContext!=="undefined" && <button type="button" className="secondary"
+      disabled={disabled || state==="starting" || state==="transcribing"}
+      onClick={()=>state==="recording" ? active.current?.recorder.port.postMessage("stop") : void start()}>{state==="recording" ? "Stop dictation" : state==="transcribing" ? "Transcribing…" : state==="starting" ? "Opening microphone…" : "Dictate meal description"}</button>}
+    <small className="muted">Short recordings are sent to AWS speech-to-text. Review the text before saving.</small>
     {message && <p role="status">{message}</p>}
   </>;
 }

@@ -20,7 +20,16 @@ NutriTrack AI supports nutrition and fitness tracking, image-assisted logging, a
 
 ## Model and reasoning evidence
 
-The historical Codex model and reasoning-effort settings are unverified. The product's Bedrock model is separately configured at deployment and is not a record of the Codex model. Do not use the product model name as development-session evidence.
+Historical development settings were recovered on December 29, 2026 by reading only `model`, `effort`, `timestamp`, and turn identifier fields from the owner's local Codex session metadata, deduplicated by turn ID. No message contents, private reasoning, credentials, or raw session logs are published. The recorded configuration is distinct from the product's Amazon Bedrock model.
+
+| Recorded Codex model identifier | Reasoning effort | Distinct turns | Observed UTC date range |
+| --- | --- | ---: | --- |
+| `gpt-6.2-sol` | low | 59 | Dec 12–19, 2026 |
+| `gpt-6.2-sol` | medium | 13 | Dec 19–29, 2026 |
+| `gpt-6.3-astra` | medium | 2 | Dec 19, 2026 |
+| **Total observed** | | **74** | |
+
+The extracted records establish actual selected model and effort values for these turns, including the current work on December 29. They do not establish why every historical selection was made or the quality of hidden reasoning. The original metadata stays in the user's environment.
 
 For future tasks, select the actual model available in Codex and record the selector setting, reasoning effort, task, commit and validation result. Prefer modest effort for documentation or isolated UI changes, medium effort for routine API and test development, and higher effort for cross-service architecture, security and difficult deployment debugging. Re-evaluate effort when evidence shows the problem is more complex than initially expected.
 
@@ -41,7 +50,7 @@ The matrix is a prospective selection guide, not a claim about past settings.
 - Engineering decision: use deterministic checks for reliable monitoring; reserve optional Bedrock diagnosis for aggregate incident metadata and cap it at two attempts per day. Preserve Java ownership of log records and Python ownership of model inference.
 - Human approval: the owner authorized publication after passing security checks and provided December 30, 2026 as the workshop date.
 - The owner chose the MIT License.
-- Model and reasoning configuration for this session: exact selector values are unverified; record them from the Codex session UI if available.
+- The exact configuration records were recovered subsequently and are summarized in the model and reasoning evidence section above.
 
 ## Evidence inventory
 
@@ -49,7 +58,7 @@ The matrix is a prospective selection guide, not a claim about past settings.
 | --- | --- |
 | Verified existing | Repository source, migration files, commit identifiers and the linked observed CI runs |
 | Recoverable | Earlier prompts from authorized session history, prior CI logs and deployment run records |
-| Missing | Historical exact Codex model and reasoning settings; physical iPhone and successful live speech transcript; verified submission receipt |
+| Missing | Historical reasons for individual model selections; physical iPhone and successful live speech transcript; verified submission receipt |
 | Future capture | Wider measured photo validation, physical-device speech/video evidence and actual submission receipt |
 
 ## Bounded live text inference check — December 29, 2026
@@ -66,9 +75,17 @@ Mean absolute error was 0.33 kcal for these three simple text inputs. This is a 
 
 ## Competition verification session
 
-The owner requested camera and microphone testing, food photo accuracy evaluation, evidence pack updates and a final score. Camera capture on the signed-in live app succeeded at 640×480; voice recognition returned the application's typed-input fallback. Eight public Nutrition5k test images produced seven numeric estimates; mean absolute error was 69.11 kcal, with substantial portion error. See the [verification report and strict scorecard](COMPETITION-VERIFICATION.md) for dataset attribution, exact image identifiers, methods, results, scope and the remaining risks. The estimated score is 82/100. The historical Codex model and effort selector settings remain unverified and were not fabricated.
+The owner requested camera and microphone testing, food photo accuracy evaluation, evidence pack updates and a final score. Camera capture on the signed-in live app succeeded at 640×480; voice recognition returned the application's typed-input fallback. Eight public Nutrition5k test images produced seven numeric estimates; mean absolute error was 69.11 kcal, with substantial portion error. See the [verification report and strict scorecard](COMPETITION-VERIFICATION.md) for dataset attribution, exact image identifiers, methods, results, scope and the remaining risks. The original estimated score was 82/100 before historical configuration recovery and the measured-portion follow-up.
 
 Regression test iteration: [first CI](https://github.com/beharasurajofficial/NutriTrack-AI/actions/runs/52536783639) identified a Playwright launch-options scope error. [Second CI](https://github.com/beharasurajofficial/NutriTrack-AI/actions/runs/52537996290) passed eight browser tests, including simulated camera capture and speech transcription, and identified an ambiguous locator in the camera-denial test. The locator was scoped to the direct capture panel. [Verification pull request #7](https://github.com/beharasurajofficial/NutriTrack-AI/pull/7) contains the final checks and review trail.
+
+## Reliability and measured-portion improvement session
+
+Owner reported that dictation displayed “Dictation was unavailable. You can type your description.” and requested the remaining priorities. The previous browser-native speech service failed in the connected browser even though hardware endpoints were available. The new authenticated Java integration uses bounded Amazon Transcribe streaming over PCM, returns editable text, and shares the existing daily AI quota. Python remains the meal-vision and assistant inference service. Browser capture uses a same-origin AudioWorklet and releases microphone tracks on completion, error, or navigation. Local Compose explicitly uses simulated transcription. The [initial CI run](https://github.com/beharasurajofficial/NutriTrack-AI/actions/runs/52543559775) passed nine browser tests, including the new focused dictation checks, and found an older regression test that still expected the removed browser speech API. That test was corrected to exercise the new path.
+
+To improve photo estimate accuracy without introducing another expensive model, sixteen real Nutrition5k photos were evaluated with an explicit measured portion, including eight additional deterministic test dishes. The same deployed Nova Lite model and prompt were used. The combined comparable mean absolute calorie error fell from 60.51 to 39.04 kcal; weighted absolute percentage error fell from 34.20% to 22.07%. These results establish the value of asking for a known weight; they do not establish an improvement for photos without such information. See [expanded evaluation](COMPETITION-VERIFICATION.md#measured-portion-follow-up) for sample identifiers and metrics. The UI includes the optional measured total portion and meal details, preserves the supplied weight, and pre-fills it in the catalog workflow when available.
+
+The medium Pillow ImageMath advisory remains open upstream; the photo decoder already restricts inputs to JPEG and PNG and has no ImageMath calls. A new regression check supplies a signed integer TIFF under a misleading JPEG filename and verifies rejection at both image endpoints. This provides code-path mitigation evidence while awaiting a patched dependency.
 
 ## Future session evidence template
 
