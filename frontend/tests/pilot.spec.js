@@ -2,6 +2,9 @@ import { expect, test } from "@playwright/test";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 
+// This file runs only in the Chromium project; use deterministic media hardware.
+test.use({launchOptions:{args:["--use-fake-device-for-media-stream","--use-fake-ui-for-media-stream"]}});
+
 async function openMealEntry(page) {
   await page.goto("http://localhost:8080");
   await page.locator("#sign-in").getByLabel("Username or email", {exact:true}).fill(process.env.PILOT_USERNAME);
@@ -13,8 +16,6 @@ async function openMealEntry(page) {
 }
 
 test.describe("device capture with a simulated Chromium camera", () => {
-  test.use({launchOptions:{args:["--use-fake-device-for-media-stream","--use-fake-ui-for-media-stream"]}});
-
   test("captures a frame, stops the camera, retakes and reviews the draft", async ({page}) => {
     await openMealEntry(page);
     await page.getByRole("button",{name:"Camera Capture a meal"}).click();

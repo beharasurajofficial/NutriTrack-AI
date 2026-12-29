@@ -16,6 +16,7 @@ NutriTrack AI supports nutrition and fitness tracking, image-assisted logging, a
 | Sentinel iteration | [Initial CI](https://github.com/beharasurajofficial/NutriTrack-AI/actions/runs/52501887551) found a Java compilation defect; [second CI](https://github.com/beharasurajofficial/NutriTrack-AI/actions/runs/52504581354) found a test startup race. Both defects produced focused follow-up commits. [Feature CI](https://github.com/beharasurajofficial/NutriTrack-AI/actions/runs/52505988158) passed on commit `624c5ad`, including synthetic incident detection, delivery to Mailpit, deduplication and resolution, Python API tests, browser tests and CDK synthesis. |
 | Sentinel rollout | [AWS deployment](https://github.com/beharasurajofficial/NutriTrack-AI/actions/runs/52507445293) passed for `624c5ad`. Independent host verification returned healthy HTTP, active watchdog and backup timers, matching container revisions, and an accepted SES test message. A separate HTTPS request returned 200. |
 | Shared quota and competition evidence | [Feature CI](https://github.com/beharasurajofficial/NutriTrack-AI/actions/runs/52507275355) and [main CI](https://github.com/beharasurajofficial/NutriTrack-AI/actions/runs/52507943435) passed on `8a57cba`, including transaction rollback on global quota exhaustion and secret scanning. |
+| Public licensed release | [Final CI](https://github.com/beharasurajofficial/NutriTrack-AI/actions/runs/52525852170), [publication](https://github.com/beharasurajofficial/NutriTrack-AI/actions/runs/52525851651), [AWS rollout](https://github.com/beharasurajofficial/NutriTrack-AI/actions/runs/52526563596), and [release tag](https://github.com/beharasurajofficial/NutriTrack-AI/releases/tag/v1.0.0-competition.1) verified for `d25beb7`. |
 
 ## Model and reasoning evidence
 
@@ -48,8 +49,8 @@ The matrix is a prospective selection guide, not a claim about past settings.
 | --- | --- |
 | Verified existing | Repository source, migration files, commit identifiers and the linked observed CI runs |
 | Recoverable | Earlier prompts from authorized session history, prior CI logs and deployment run records |
-| Missing | Historical exact Codex model and reasoning settings; physical-device test record; ground-truth meal dataset |
-| Future capture | Final deployed revision, release URL, verified submission receipt and evaluation report |
+| Missing | Historical exact Codex model and reasoning settings; physical iPhone and successful live speech transcript; verified submission receipt |
+| Future capture | Wider measured photo validation, physical-device speech/video evidence and actual submission receipt |
 
 ## Bounded live text inference check — December 29, 2026
 
@@ -62,6 +63,10 @@ Three synthetic 100-gram food descriptions used the reference values in the cura
 | Boiled plain lentils | 116 | 116 | 0.83 |
 
 Mean absolute error was 0.33 kcal for these three simple text inputs. This is a smoke measurement against curated references; image recognition and real-world portion accuracy need a consented weighed-meal evaluation. The check used no user data.
+
+## Competition verification session
+
+The owner requested camera and microphone testing, food photo accuracy evaluation, evidence pack updates and a final score. Camera capture on the signed-in live app succeeded at 640×480; voice recognition returned the application's typed-input fallback. Eight public Nutrition5k test images produced seven numeric estimates; mean absolute error was 69.11 kcal, with substantial portion error. See the [verification report and strict scorecard](COMPETITION-VERIFICATION.md) for dataset attribution, exact image identifiers, methods, results, scope and the remaining risks. The estimated score is 82/100. The historical Codex model and effort selector settings remain unverified and were not fabricated.
 
 ## Future session evidence template
 
@@ -82,4 +87,4 @@ Mean absolute error was 0.33 kcal for these three simple text inputs. This is a 
 - [Image publication](https://github.com/beharasurajofficial/NutriTrack-AI/actions/workflows/publish-pilot.yml)
 - [AWS deployment](https://github.com/beharasurajofficial/NutriTrack-AI/actions/workflows/deploy-pilot.yml)
 
-The owner supplied December 30, 2026 as the workshop date. The corresponding one-calendar-month deadline is January 30, 2027; the official submission timestamp and exact deadline rules still need confirmation. Public repository visibility and final release evidence must be confirmed before submission. Historical code test results are linked where available; links do not establish that an unobserved test succeeded.
+The owner supplied December 30, 2026 as the workshop date. The corresponding one-calendar-month deadline is January 30, 2027; the official submission timestamp and exact deadline rules still need confirmation. Public repository visibility and the final release were independently verified. Historical code test results are linked where available; links do not establish that an unobserved test succeeded.
