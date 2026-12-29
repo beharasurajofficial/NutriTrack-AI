@@ -87,6 +87,12 @@ To improve photo estimate accuracy without introducing another expensive model, 
 
 The medium Pillow ImageMath advisory remains open upstream; the photo decoder already restricts inputs to JPEG and PNG and has no ImageMath calls. A new regression check supplies a signed integer TIFF under a misleading JPEG filename and verifies rejection at both image endpoints. This provides code-path mitigation evidence while awaiting a patched dependency.
 
+### Final reliability delivery
+
+[PR #8](https://github.com/beharasurajofficial/NutriTrack-AI/pull/8), [main CI](https://github.com/beharasurajofficial/NutriTrack-AI/actions/runs/52557045334), [image publication](https://github.com/beharasurajofficial/NutriTrack-AI/actions/runs/52557046499), and [AWS deployment](https://github.com/beharasurajofficial/NutriTrack-AI/actions/runs/52557574162) succeeded at revision `8457b8602a3a91bdd6e0e8289956e1143c8afec6`. Independent SSM command `788a72c6-31e5-4d60-861d-35b6eb6344cd` checked both deployed image labels and health, authenticated a disposable synthetic account, submitted 2.28 seconds of the [public AWS SDK speech sample](https://github.com/awslabs/amazon-transcribe-streaming-sdk/blob/develop/tests/integration/assets/test.wav), obtained HTTP 200 and the transcript “This is a test.” in 2.62 seconds, then removed the synthetic account. This verifies the production speech provider and authenticated API. Actual spoken dictation on the owner's physical phone remains a separate test.
+
+The [demo recording workflow](https://github.com/beharasurajofficial/NutriTrack-AI/actions/runs/52557051656) passed and produced a 2.94 MB captioned WebM from a disposable Compose environment. The [updated competition candidate release](https://github.com/beharasurajofficial/NutriTrack-AI/releases/tag/v1.0.0-competition.2) includes the [synthetic demonstration video](https://github.com/beharasurajofficial/NutriTrack-AI/releases/download/v1.0.0-competition.2/competition-demo.webm). The redacted single-file PDF containing public user/assistant chat, turn timestamps, recorded models, effort, token counts and capability categories is generated locally for the owner to upload; it is intentionally excluded from the public repository.
+
 ## Future session evidence template
 
 | Field | Record |
@@ -106,4 +112,4 @@ The medium Pillow ImageMath advisory remains open upstream; the photo decoder al
 - [Image publication](https://github.com/beharasurajofficial/NutriTrack-AI/actions/workflows/publish-pilot.yml)
 - [AWS deployment](https://github.com/beharasurajofficial/NutriTrack-AI/actions/workflows/deploy-pilot.yml)
 
-The owner supplied December 30, 2026 as the workshop date. The corresponding one-calendar-month deadline is January 30, 2027; the official submission timestamp and exact deadline rules still need confirmation. Public repository visibility and the final release were independently verified. Historical code test results are linked where available; links do not establish that an unobserved test succeeded.
+The owner clarified that the previously supplied December 30, 2026 workshop date is incorrect and is pending correction. Git records the initial repository commit on December 1, 2026 (`856a041`) and the pilot bootstrap on December 12, 2026 (`324d2ed`); the observed Codex project session begins December 12. The supplied rules require a new project started and submitted within one month of workshop attendance. Eligibility must be evaluated using the owner's actual date and the original history. The submission receipt remains unverified. Public repository visibility and the final release were independently verified.
