@@ -56,6 +56,23 @@ One very low-calorie plate inflated mean percentage error; weighted and median e
 
 ## Submission compliance
 
+### Measured-portion follow-up
+
+The preceding evaluation is the original photo-only baseline. A second evaluation used the same eight test dishes plus eight additional IDs at indices `floor(i × 506 / 8)`, `i=0…7`, in the same sorted eligible set. The additional IDs are `dish_1556575327`, `dish_1558545738`, `dish_1559842047`, `dish_1561147944`, `dish_1562168673`, `dish_1563551194`, `dish_1564773976`, and `dish_1566328724`. The existing private Python endpoint and the same Nova Lite model/prompt were used. Each new dish was tested photo-only and with the explicit reference weight in grams; the original eight were then tested with the weight. SSM command `bdf95db6-3166-452f-8d2b-d33d1b3f026e` completed successfully.
+
+| Sample and input | Numerical estimates | Calorie MAE | WAPE | True mass in returned range |
+| --- | ---: | ---: | ---: | ---: |
+| Original eight, photo only | 7/8 | 69.11 kcal | 50.36% | 3/7 |
+| Original eight, photo + weight | 7/8 | 42.43 kcal | 30.91% | 8/8 |
+| Additional eight, photo only | 8/8 | 52.98 kcal | 25.04% | 1/8 |
+| Additional eight, photo + weight | 8/8 | 36.07 kcal | 17.05% | 8/8 |
+| Combined sixteen, photo only | 15/16 | 60.51 kcal | 34.20% | 4/15 |
+| Combined sixteen, photo + weight | 15/16 | 39.04 kcal | 22.07% | 16/16 |
+
+The held-out eight-dish mean absolute calorie error fell 31.92% with measured weight supplied. Range coverage naturally benefits from the supplied reference weight and is not a claim that visual weight prediction improved. The sixteen-dish set remains small and from a narrow cafeteria distribution. The user-input improvement is supported by these measurements; the photo-only limitations remain. No new model or paid infrastructure was required for the meal-photo change.
+
+### Original submission compliance snapshot
+
 | Requirement | Status | Evidence |
 | --- | --- | --- |
 | Public repository with meaningful commits | Satisfied | [Public repository and history](https://github.com/beharasurajofficial/NutriTrack-AI/commits/main/) |
@@ -64,7 +81,7 @@ One very low-calorie plate inflated mean percentage error; weighted and median e
 | Live URL or runnable release | Satisfied | [Live app](https://nutritrack.100-61-193-138.sslip.io/) and [MIT release](https://github.com/beharasurajofficial/NutriTrack-AI/releases/tag/v1.0.0-competition.1) |
 | Valid submission within one month | Unverified | Owner supplied workshop date December 30, 2026; corresponding calendar-month date January 30, 2027; submission portal receipt not provided |
 
-## Strict estimated judging score
+## Original strict estimated judging score (before follow-up)
 
 | Criterion | Maximum | Current | Potential | Confidence | Primary deductions |
 | --- | ---: | ---: | ---: | --- | --- |
@@ -80,3 +97,7 @@ The public runnable candidate is suitable for demonstrating the architecture and
 AWS reported the $20 monthly budget, $0 actual spend and $2.059 forecast. The independent SNS subscription to the requested owner email remains pending recipient confirmation. Sentinel's direct SES test had previously been accepted and the deployment watchdog was verified.
 
 Highest-impact improvements for judging are collecting genuine Codex model/effort records, improving portion estimates against a wider locked photo set, verifying live dictation on a supported physical browser, resolving or documenting the dependency advisory, and submitting on time with a demonstration recording. Further unrelated features are lower priority.
+
+### Follow-up evidence status
+
+The [Codex Evidence Pack](CODEX-EVIDENCE.md) now records 74 observed development turn configurations from local session metadata, including model identifiers and reasoning effort. Historical reasons for each selection remain unknown. The measured-portion study substantially improves the quality evidence. A new server-backed speech transcription flow replaces the browser speech provider; its final live status is tracked through the rollout and user microphone verification.

@@ -44,6 +44,16 @@ def test_invalid_and_oversized_photos(client):
         prepare_photo(b"not an image")
 
 
+def test_signed_integer_tiff_is_rejected_even_with_jpeg_filename(client):
+    # GHSA-rr9w-vmjp-9cg9 concerns signed integer ImageMath operations.
+    # Restrict upload decoding to JPEG/PNG, independently of the filename/MIME.
+    out = BytesIO()
+    Image.new("I", (4, 4), -2147483648).save(out, format="TIFF")
+    payload = out.getvalue()
+    assert client.post("/v1/vision/analyze", files={"photo": ("meal.jpg", payload, "image/jpeg")}).status_code == 400
+    assert client.post("/v1/vision/normalize", files={"photo": ("meal.jpg", payload, "image/jpeg")}).status_code == 400
+
+
 def test_mock_contract(client):
     assert client.get("/health").json() == {"status": "ok"}
     endpoint = "/v1/vision/analyze"

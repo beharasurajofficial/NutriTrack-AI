@@ -19,7 +19,7 @@ type VoiceRecording = {
   timeout: ReturnType<typeof setTimeout>;
 };
 
-export function VoiceDescription({ value, onChange, disabled }: {value: string; onChange: (value:string)=>void; disabled: boolean}) {
+export function VoiceDescription({ value, onChange, disabled, onBusyChange }: {value: string; onChange: (value:string)=>void; disabled: boolean; onBusyChange:(busy:boolean)=>void}) {
   const [state, setState] = useState<"idle"|"starting"|"recording"|"transcribing">("idle");
   const [message, setMessage] = useState("");
   const active = useRef<VoiceRecording | null>(null);
@@ -27,6 +27,10 @@ export function VoiceDescription({ value, onChange, disabled }: {value: string; 
   const generation = useRef(0);
   const latestValue = useRef(value);
   latestValue.current = value;
+  useEffect(() => {
+    onBusyChange(state!=="idle");
+    return () => onBusyChange(false);
+  }, [state,onBusyChange]);
 
   function release(recording: VoiceRecording) {
     clearTimeout(recording.timeout);

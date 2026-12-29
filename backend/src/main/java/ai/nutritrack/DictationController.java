@@ -93,7 +93,13 @@ class DictationController {
             }).build();
         var request = StartStreamTranscriptionRequest.builder().languageCode(LanguageCode.EN_IN)
             .mediaEncoding(MediaEncoding.PCM).mediaSampleRateHertz(sampleRate).build();
-        var pending = client.startStreamTranscription(request, SdkPublisher.fromIterable(chunks), handler);
+        java.util.concurrent.CompletableFuture<Void> pending;
+        try {
+            pending = client.startStreamTranscription(request, SdkPublisher.fromIterable(chunks), handler);
+        } catch (RuntimeException failure) {
+            log.warn("DICTATION_PROVIDER_FAILED type={}", failure.getClass().getSimpleName());
+            throw unavailable();
+        }
         try {
             pending.get(35, TimeUnit.SECONDS);
             String result = text.toString().strip();
