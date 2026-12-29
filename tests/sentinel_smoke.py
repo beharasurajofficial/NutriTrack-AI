@@ -29,6 +29,7 @@ def alerts():
 
 
 def main():
+    wait_for(lambda: sql("SELECT to_regclass('public.sentinel_incidents') IS NOT NULL") == 't')
     owner = 'sentinel-fixture@example.test'
     meal = '00000000-0000-4000-8000-000000000025'
     sql(f"INSERT INTO pilot_owners(owner,account_id) VALUES ('{owner}',gen_random_uuid());"
