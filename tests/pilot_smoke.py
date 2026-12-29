@@ -66,6 +66,21 @@ def check_analysis():
     request(path, "POST", body, 400, headers)
 
 
+def check_dictation():
+    path = "/api/v1/dictation"
+    boundary = uuid.uuid4().hex
+    headers = {**csrf(), "Content-Type": "multipart/form-data; boundary=" + boundary}
+
+    def recording(data):
+        return (f'--{boundary}\r\nContent-Disposition: form-data; name="sampleRate"\r\n\r\n16000\r\n'
+                f'--{boundary}\r\nContent-Disposition: form-data; name="audio"; filename="meal.pcm"\r\n'
+                'Content-Type: application/octet-stream\r\n\r\n').encode() + data + f'\r\n--{boundary}--\r\n'.encode()
+
+    request(path, "POST", recording(b"\0" * 480001), 400, headers)
+    request(path, "POST", recording(b"\0" * 101), 400, headers)
+    assert request(path, "POST", recording(b"\0" * 6400), headers=headers) == {"text": "rice and dal"}
+
+
 def check_async_analysis():
     job_id = str(uuid.uuid4())
     body, headers = multipart(description="Dal and rice")
@@ -375,6 +390,7 @@ def main():
     request("/api/v1/assistant", "POST", expected=403)
     request("/api/v1/assistant/history?mode=NUTRITION",expected=401)
     request("/api/v1/foods/barcodes/3017620422003", expected=401)
+    request("/api/v1/dictation", expected=401)
     login = urllib.parse.urlencode({
         "username": os.environ["PILOT_USERNAME"],
         "password": os.environ["PILOT_PASSWORD"],
@@ -414,6 +430,7 @@ def main():
     request(MEALS + "/" + meal["id"], "DELETE", expected=204, headers=csrf())
     assert request(listing) == []
     check_analysis()
+    check_dictation()
     check_async_analysis()
     check_capture_events()
     check_meal_items()

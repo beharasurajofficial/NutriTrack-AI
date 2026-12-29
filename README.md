@@ -43,8 +43,11 @@ text, a JPEG or PNG upload, or a compatible phone's rear-camera picker. Enter
 or review the calories before confirming. Fitness logs record activity duration
 and body weight. The PWA provides a reconnect screen when offline.
 
-Supported browsers can dictate meal descriptions using their speech recognition
-service. Typing remains available on every browser. For packaged food, type the
+Supported browsers can record up to 15 seconds of microphone audio for Amazon
+Transcribe in Mumbai. The authenticated Java gateway enforces the shared AI
+quota and returns editable text; recordings are not persisted by NutriTrack.
+Local Compose uses an explicit deterministic speech stub. Typing remains
+available on every browser. For packaged food, type the
 barcode or read it from a photo on browsers with native barcode detection.
 Open Food Facts returns the label values, and the selected portion fills an
 editable meal draft. Check the package's units and values before saving.

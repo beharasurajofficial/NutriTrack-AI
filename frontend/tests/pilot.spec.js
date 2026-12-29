@@ -39,28 +39,34 @@ test.describe("device capture with a simulated Chromium camera", () => {
   });
 });
 
-test("dictation updates the editable description and recovers from speech errors", async ({page}) => {
-  await page.addInitScript(()=>{
-    class TestRecognition {
-      start() { window.testRecognition=this; }
-      stop() { this.onend?.(); }
-      abort() { this.onend?.(); }
-    }
-    window.SpeechRecognition=TestRecognition;
-  });
+test("dictation records simulated microphone audio, transcribes and recovers from provider errors", async ({page}) => {
   await openMealEntry(page);
   const text=page.getByLabel("Describe a meal");
   await text.fill("Lunch:");
   const dictate=page.getByRole("button",{name:"Dictate meal description"});
   await dictate.click();
   await expect(page.getByRole("button",{name:"Stop dictation"})).toBeVisible();
-  await page.evaluate(()=>{window.testRecognition.onresult({results:[[{transcript:"rice and dal"}]]});window.testRecognition.onend();});
-  await expect(text).toHaveValue("Lunch: rice and dal");
+  await page.waitForTimeout(500); // Let the simulated audio device collect a short recording.
+  await page.getByRole("button",{name:"Stop dictation"}).click();
+  await expect(text).toHaveValue("Lunch: rice and dal",{timeout:15000});
+  await page.route("**/api/v1/dictation",route=>route.fulfill({status:503,body:"{}"}));
   await dictate.click();
-  await page.evaluate(()=>{window.testRecognition.onerror();window.testRecognition.onend();});
-  await expect(page.getByText("Dictation was unavailable. You can type your description.")).toBeVisible();
+  await expect(page.getByRole("button",{name:"Stop dictation"})).toBeVisible();
+  await page.waitForTimeout(500);
+  await page.getByRole("button",{name:"Stop dictation"}).click();
+  await expect(page.getByText("Transcription could not finish. Try again or type your description.")).toBeVisible();
   await text.fill("Manual fallback");
   await expect(text).toHaveValue("Manual fallback");
+});
+
+test("microphone permission denial offers an actionable retry", async ({page}) => {
+  await page.addInitScript(()=>{
+    navigator.mediaDevices.getUserMedia=async()=>{throw new DOMException("Permission denied","NotAllowedError");};
+  });
+  await openMealEntry(page);
+  await page.getByRole("button",{name:"Dictate meal description"}).click();
+  await expect(page.getByText("Microphone permission was denied. Allow microphone access and try again.")).toBeVisible();
+  await page.getByLabel("Describe a meal").fill("Manual meal");
 });
 
 test("camera permission denial leaves the meal photo picker usable", async ({page}) => {

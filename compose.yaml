@@ -41,6 +41,7 @@ services:
       AI_SERVICE_URL: http://ai-service:8000
       PILOT_AI_DAILY_LIMIT: ${PILOT_AI_DAILY_LIMIT:-30}
       PILOT_AI_GLOBAL_DAILY_LIMIT: ${PILOT_AI_GLOBAL_DAILY_LIMIT:-300}
+      PILOT_TRANSCRIBE_MODE: mock
     depends_on:
       db:
         condition: service_healthy
