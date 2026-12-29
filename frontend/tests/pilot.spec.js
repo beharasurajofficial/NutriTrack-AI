@@ -72,7 +72,7 @@ test("camera permission denial leaves the meal photo picker usable", async ({pag
   await page.getByRole("button",{name:"Camera on this device"}).click();
   await page.getByRole("button",{name:"Open live camera / retake"}).click();
   await expect(page.getByText("Camera unavailable. Use the photo picker instead.")).toBeVisible();
-  await expect(page.getByLabel("Meal photo")).toBeEnabled();
+  await expect(page.locator(".capture-panel").getByLabel("Meal photo")).toBeEnabled();
 });
 
 test("registers a unique username, verifies email, renews access and deletes the participant", async ({ page, request }) => {

@@ -68,6 +68,8 @@ Mean absolute error was 0.33 kcal for these three simple text inputs. This is a 
 
 The owner requested camera and microphone testing, food photo accuracy evaluation, evidence pack updates and a final score. Camera capture on the signed-in live app succeeded at 640×480; voice recognition returned the application's typed-input fallback. Eight public Nutrition5k test images produced seven numeric estimates; mean absolute error was 69.11 kcal, with substantial portion error. See the [verification report and strict scorecard](COMPETITION-VERIFICATION.md) for dataset attribution, exact image identifiers, methods, results, scope and the remaining risks. The estimated score is 82/100. The historical Codex model and effort selector settings remain unverified and were not fabricated.
 
+Regression test iteration: [first CI](https://github.com/beharasurajofficial/NutriTrack-AI/actions/runs/52536783639) identified a Playwright launch-options scope error. [Second CI](https://github.com/beharasurajofficial/NutriTrack-AI/actions/runs/52537996290) passed eight browser tests, including simulated camera capture and speech transcription, and identified an ambiguous locator in the camera-denial test. The locator was scoped to the direct capture panel. [Verification pull request #7](https://github.com/beharasurajofficial/NutriTrack-AI/pull/7) contains the final checks and review trail.
+
 ## Future session evidence template
 
 | Field | Record |
