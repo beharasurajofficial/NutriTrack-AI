@@ -31,6 +31,35 @@ For future tasks, select the actual model available in Codex and record the sele
 
 The matrix is a prospective selection guide, not a claim about past settings.
 
+## Current Codex session record
+
+- Owner prompt: “Proceed with NutriTrack Sentinel first, configure failure alerts to beharasurajofficial@gmail.com, and implement the remaining competition requirements phase by phase. Test, push to main and deploy to AWS within my $20 budget.”
+- Capability evidence: repository inspection, multi-file Java/Python changes, database migration, synthetic integration test, CI log diagnosis, Git commits, AWS budget inspection and SNS configuration.
+- Engineering decision: use deterministic checks for reliable monitoring; reserve optional Bedrock diagnosis for aggregate incident metadata and cap it at two attempts per day. Preserve Java ownership of log records and Python ownership of model inference.
+- Human approval: the owner authorized publication after passing security checks and provided December 30, 2026 as the workshop date.
+- Model and reasoning configuration for this session: exact selector values are unverified; record them from the Codex session UI if available.
+
+## Evidence inventory
+
+| Evidence class | Items |
+| --- | --- |
+| Verified existing | Repository source, migration files, commit identifiers and the linked observed CI runs |
+| Recoverable | Earlier prompts from authorized session history, prior CI logs and deployment run records |
+| Missing | Historical exact Codex model and reasoning settings; physical-device test record; ground-truth meal dataset |
+| Future capture | Final deployed revision, release URL, verified submission receipt and evaluation report |
+
+## Future session evidence template
+
+| Field | Record |
+| --- | --- |
+| Date and task | Actual date, user objective and scoped prompt excerpt |
+| Baseline | Commit, symptom or measured result before work |
+| Codex settings | Observed model and reasoning effort, rationale for choice |
+| Actions | Tools used, files changed, decisions, human review |
+| Validation | Exact commands and run links, outcomes, failed attempts and corrections |
+| Delivery | Commit, PR, deployment or release link, measured after-result |
+| Limits | Unverified claims, residual risks and required human checks |
+
 ## Reproducibility and submission
 
 - [Live pilot](https://nutritrack.100-61-193-138.sslip.io/)
