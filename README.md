@@ -67,6 +67,21 @@ Select **Create account**, enter an email, choose a unique username, and create 
 
 ## Verification and AWS
 
+NutriTrack Sentinel runs scheduled integrity checks on meal totals, fitness
+records, durable AI jobs and assistant-history writes. It stores incident
+state, retries failed notifications and deduplicates alerts until recovery.
+The private Python endpoint can offer bounded operational advice using only an
+incident code and aggregate count; deterministic checks continue during AI
+outages. The pilot host watchdog also checks the app heartbeat and backup age.
+The operator can inspect recent incidents at `/api/v1/sentinel/incidents`.
+Pilot alerts use `PILOT_SENTINEL_EMAIL`; local alerts go to Mailpit.
+
+The pilot enforces a shared UTC-day AI request limit (40 by default) alongside
+the per-account limit. The reservation covers photo, text and assistant AI
+requests, including queued jobs. Manual logging remains available after the
+quota is reached. Sentinel diagnostic inference is separately capped at two
+attempts per UTC day. The AWS budget alert tracks expenditure separately.
+
 CI runs Python pytest, Java unit tests, PostgreSQL integration tests, Chromium
 capture and account tests, and an AI-offline manual logging test. The pilot
 runs Java and Python containers on EC2 in us-east-1, with ECR, Bedrock, SES,

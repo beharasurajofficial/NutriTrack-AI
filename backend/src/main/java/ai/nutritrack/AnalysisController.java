@@ -3,14 +3,10 @@ package ai.nutritrack;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.math.BigDecimal;
 import java.security.Principal;
-import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.concurrent.Semaphore;
 import java.util.function.Supplier;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
@@ -18,16 +14,13 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @RequestMapping("/api/v1/analyses")
 class AnalysisController {
-    private final JdbcClient database;
     private final InferenceClient inference;
-    private final int dailyLimit;
+    private final AiQuota quota;
     private final Semaphore inFlight = new Semaphore(1);
 
-    AnalysisController(JdbcClient database, InferenceClient inference,
-                       @Value("${pilot.analysis-daily-limit}") int dailyLimit) {
-        this.database = database;
+    AnalysisController(InferenceClient inference, AiQuota quota) {
         this.inference = inference;
-        this.dailyLimit = Math.max(0, dailyLimit);
+        this.quota = quota;
     }
 
     @PostMapping(params = "!async", consumes = "multipart/form-data")
@@ -58,14 +51,7 @@ class AnalysisController {
     }
 
     void reserveAttempt(String owner) {
-        if (dailyLimit == 0 || database.sql("""
-            INSERT INTO analysis_usage (owner, utc_day, attempts) VALUES (:owner, :day, 1)
-            ON CONFLICT (owner, utc_day) DO UPDATE SET attempts = analysis_usage.attempts + 1
-            WHERE analysis_usage.attempts < :limit
-            """).param("owner", owner).param("day", LocalDate.now(ZoneOffset.UTC))
-            .param("limit", dailyLimit).update() == 0) {
-            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Daily AI quota reached");
-        }
+        quota.reserve(owner);
     }
 
     record Draft(String name, BigDecimal kcal, String notes, String source,

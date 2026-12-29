@@ -1,0 +1,41 @@
+# Codex Evidence Pack
+
+## Product and architecture
+
+NutriTrack AI supports nutrition and fitness tracking, image-assisted logging, account-specific assistants and manual entry when AI is unavailable. Java owns authentication, persistence, authorization and business rules; Python owns private inference. See [architecture](architecture.md), [PDF implementation status](PDF-implementation-status.md), and the [repository history](https://github.com/beharasurajofficial/NutriTrack-AI/commits/main/).
+
+## Engineering evidence
+
+| Stage | Evidence |
+| --- | --- |
+| Requirements and architecture | Architecture and PDF implementation status documents; Java/Python service separation in `compose.yaml` |
+| Implementation | Existing commit history; React, Java, Python and Flyway source |
+| Security | Owner constraints, JWT authentication, password recovery, rate limiting, private S3 and CI secret scans |
+| Testing | Python tests, Java tests, `tests/pilot_smoke.py`, browser E2E and GitHub Actions workflow |
+| Operations | ECR digest deployment, SSM rollback, encrypted S3 backups and Sentinel |
+| Sentinel iteration | [Initial CI](https://github.com/beharasurajofficial/NutriTrack-AI/actions/runs/52501887551) found a Java compilation defect; [second CI](https://github.com/beharasurajofficial/NutriTrack-AI/actions/runs/52504581354) found a test startup race. Both defects produced focused follow-up commits. [Feature CI](https://github.com/beharasurajofficial/NutriTrack-AI/actions/runs/52505988158) passed on commit `624c5ad`, including synthetic incident detection, delivery to Mailpit, deduplication and resolution, Python API tests, browser tests and CDK synthesis. |
+
+## Model and reasoning evidence
+
+The historical Codex model and reasoning-effort settings are unverified. The product's Bedrock model is separately configured at deployment and is not a record of the Codex model. Do not use the product model name as development-session evidence.
+
+For future tasks, select the actual model available in Codex and record the selector setting, reasoning effort, task, commit and validation result. Prefer modest effort for documentation or isolated UI changes, medium effort for routine API and test development, and higher effort for cross-service architecture, security and difficult deployment debugging. Re-evaluate effort when evidence shows the problem is more complex than initially expected.
+
+| Task | Effort selection guide | Validation |
+| --- | --- | --- |
+| Documentation and focused UI | Low or medium; use a fast available model | Review rendered UI or document against requirements |
+| API, schema and test changes | Medium; use a coding-capable available model | Flyway migration and relevant unit/integration tests |
+| AI integration and evaluations | Medium or high; use a model suited to cross-service work | Contract tests and consented weighed-meal evaluation |
+| Security and architecture | High; use a model suited to analytical review | Threat review, role boundaries, security and regression tests |
+| Debugging, performance, deployment | Medium initially; increase for unexplained cross-service failures | Reproduction, measurable result, CI and live checks |
+
+The matrix is a prospective selection guide, not a claim about past settings.
+
+## Reproducibility and submission
+
+- [Live pilot](https://nutritrack.100-61-193-138.sslip.io/)
+- [CI runs](https://github.com/beharasurajofficial/NutriTrack-AI/actions/workflows/ci.yml)
+- [Image publication](https://github.com/beharasurajofficial/NutriTrack-AI/actions/workflows/publish-pilot.yml)
+- [AWS deployment](https://github.com/beharasurajofficial/NutriTrack-AI/actions/workflows/deploy-pilot.yml)
+
+The owner supplied December 30, 2026 as the workshop date. The corresponding one-calendar-month deadline is January 30, 2027; the official submission timestamp and exact deadline rules still need confirmation. Public repository visibility and final release evidence must be confirmed before submission. Historical code test results are linked where available; links do not establish that an unobserved test succeeded.

@@ -36,6 +36,7 @@ services:
       PILOT_SENTINEL_DIAGNOSIS_ENABLED: "true"
       PILOT_SENTINEL_EMAIL: ${PILOT_SENTINEL_EMAIL:-beharasurajofficial@gmail.com}
       PILOT_AI_DAILY_LIMIT: ${PILOT_AI_DAILY_LIMIT:-10}
+      PILOT_AI_GLOBAL_DAILY_LIMIT: ${PILOT_AI_GLOBAL_DAILY_LIMIT:-40}
       PILOT_USDA_API_KEY: ${PILOT_USDA_API_KEY:-}
     secrets:
       - source: postgres_password

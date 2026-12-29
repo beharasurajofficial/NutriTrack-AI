@@ -58,6 +58,25 @@ def test_mock_contract(client):
     assert client.post("/v1/assistant", json={"topic": "INTAKE", "summary": {**SUMMARY, "email": "example@invalid"}}).status_code == 422
 
 
+def test_sentinel_diagnostics_accept_only_aggregate_signals(client, monkeypatch):
+    endpoint = "/v1/sentinel/diagnose"
+    incident = {"code": "AI_JOB_FAILURE", "affectedCount": 3}
+    assert client.post(endpoint, json=incident).status_code == 503
+    assert client.post(endpoint, json={**incident, "email": "user@example.test"}).status_code == 422
+    assert client.post(endpoint, json={**incident, "affectedCount": 0}).status_code == 422
+    monkeypatch.setenv("BEDROCK_MODEL_ID", "test-model")
+
+    def converse(prompt, content):
+        assert "read-only" in prompt
+        assert json.loads(content[0]["text"]) == incident
+        return "Check inference availability and aggregate error metrics."
+
+    monkeypatch.setattr(inference, "_converse", converse)
+    assert client.post(endpoint, json=incident).json() == {
+        "advice": "Check inference availability and aggregate error metrics."
+    }
+
+
 def test_bedrock_image_and_assistant_contract(client, monkeypatch):
     requests = []
 
