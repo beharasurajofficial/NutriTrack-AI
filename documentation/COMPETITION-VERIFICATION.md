@@ -104,16 +104,16 @@ The [Codex Evidence Pack](CODEX-EVIDENCE.md) now records 74 observed development
 
 ## Updated competition readiness assessment
 
-The combined reliability changes passed protected main CI and were deployed at `8457b86`. The live authenticated speech endpoint returned “This is a test.” from 2.28 seconds of public sample audio in 2.62 seconds; the disposable account was removed. The video recording workflow succeeded and the demonstration is attached to the [competition.2 release](https://github.com/beharasurajofficial/NutriTrack-AI/releases/tag/v1.0.0-competition.2). Real microphone transcription on the owner's physical mobile device still needs direct observation. The Pillow advisory has a verified format-restriction regression test and no published patch. The owner reported confirming SNS, but the AWS topic still reported the requested contact subscription as pending; the previously configured operations recipient is confirmed.
+The combined reliability changes passed protected main CI and were deployed at `8457b86`. The live authenticated speech endpoint returned “This is a test.” from 2.28 seconds of public sample audio in 2.62 seconds; the disposable account was removed. The owner then tested dictation on the live application and reported that the requested meal phrase transcribed correctly. The video recording workflow succeeded and the demonstration is attached to the [competition.2 release](https://github.com/beharasurajofficial/NutriTrack-AI/releases/tag/v1.0.0-competition.2). The specific physical device and iPhone coverage are still unverified. The Pillow advisory has a verified format-restriction regression test and no published patch. The owner reported confirming SNS, but the AWS topic still reported the requested contact subscription as pending; the previously configured operations recipient is confirmed.
 
 | Criterion | Maximum | Revised estimate | Potential | Basis |
 | --- | ---: | ---: | ---: | --- |
 | Lifecycle Coverage and Depth | 30 | 29 | 29 | All eight stages documented; deployment, benchmark and demo verified; physical mobile and submission receipt pending |
 | Codex Capability Use and Fit | 25 | 24 | 24 | Recorded multi-file development, debugging, AWS integration, automated tests and demonstration workflow |
 | Model and Reasoning-Effort Discipline | 20 | 16 | 18 | 74 actual model/effort configurations and related token evidence recovered; historical selection rationale incomplete |
-| Working Result and Engineering Craft | 15 | 12 | 15 | Live speech backend verified; measured-weight benefit quantified; photo-only errors, physical speech and upstream dependency risk remain |
+| Working Result and Engineering Craft | 15 | 13 | 15 | Live speech backend verified and owner reported successful spoken dictation; measured-weight benefit quantified; photo-only errors, physical iPhone and upstream dependency risk remain |
 | Problem Worth Solving and Originality | 10 | 9 | 9 | Integrated nutrition, fitness and Sentinel monitoring, with meaningful user-facing workflows |
-| **Total** | **100** | **90** | **95** | **Unofficial estimate, conditional potential** |
+| **Total** | **100** | **91** | **95** | **Unofficial estimate, conditional potential** |
 
 ### Final form readiness against the newly supplied rules
 
