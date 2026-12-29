@@ -101,3 +101,28 @@ Highest-impact improvements for judging are collecting genuine Codex model/effor
 ### Follow-up evidence status
 
 The [Codex Evidence Pack](CODEX-EVIDENCE.md) now records 74 observed development turn configurations from local session metadata, including model identifiers and reasoning effort. Historical reasons for each selection remain unknown. The measured-portion study substantially improves the quality evidence. A new server-backed speech transcription flow replaces the browser speech provider; its final live status is tracked through the rollout and user microphone verification.
+
+## Updated competition readiness assessment
+
+The combined reliability changes passed protected main CI and were deployed at `8457b86`. The live authenticated speech endpoint returned “This is a test.” from 2.28 seconds of public sample audio in 2.62 seconds; the disposable account was removed. The owner then tested dictation on the live application and reported that the requested meal phrase transcribed correctly. The video recording workflow succeeded and the demonstration is attached to the [competition.2 release](https://github.com/beharasurajofficial/NutriTrack-AI/releases/tag/v1.0.0-competition.2). The specific physical device and iPhone coverage are still unverified. The Pillow advisory has a verified format-restriction regression test and no published patch. The owner reported confirming SNS, but the AWS topic still reported the requested contact subscription as pending; the previously configured operations recipient is confirmed.
+
+| Criterion | Maximum | Revised estimate | Potential | Basis |
+| --- | ---: | ---: | ---: | --- |
+| Lifecycle Coverage and Depth | 30 | 29 | 29 | All eight stages documented; deployment, benchmark and demo verified; physical mobile and submission receipt pending |
+| Codex Capability Use and Fit | 25 | 24 | 24 | Recorded multi-file development, debugging, AWS integration, automated tests and demonstration workflow |
+| Model and Reasoning-Effort Discipline | 20 | 16 | 18 | 74 actual model/effort configurations and related token evidence recovered; historical selection rationale incomplete |
+| Working Result and Engineering Craft | 15 | 13 | 15 | Live speech backend verified and owner reported successful spoken dictation; measured-weight benefit quantified; photo-only errors, physical iPhone and upstream dependency risk remain |
+| Problem Worth Solving and Originality | 10 | 9 | 9 | Integrated nutrition, fitness and Sentinel monitoring, with meaningful user-facing workflows |
+| **Total** | **100** | **91** | **95** | **Unofficial estimate, conditional potential** |
+
+### Final form readiness against the newly supplied rules
+
+| Required deliverable | Verification |
+| --- | --- |
+| Individual new public project and commit history | Public repository and 67 main-branch commits observed at `8457b86`; owner must personally attest individual work and eligibility |
+| Eight required lifecycle stages | Understand, Plan, Build, Test, Review, Document, Ship and Automate documented in the single-file evidence PDF |
+| Source, AGENTS.md and tests | Public and verified; required CI checks passed |
+| One Codex evidence file, maximum 10 MB | Redacted PDF generated locally for owner upload; includes recorded public messages, model/effort settings, timestamps, token counts and capability categories. Raw tool arguments, credentials, private reasoning and embedded media are excluded. |
+| Live project or runnable release | Verified [live app](https://nutritrack.100-61-193-138.sslip.io/) and [competition.2 release with demo](https://github.com/beharasurajofficial/NutriTrack-AI/releases/tag/v1.0.0-competition.2) |
+| Workshop attendance and one-month window | Owner confirmed December 1, 2026. Earliest Git commit is December 1 and pilot bootstrap is December 12, 2026. The recorded start fits the provided calendar-month rule; the corresponding deadline is January 1, 2027. The organizer's exact cutoff and submission timestamp remain unverified. |
+| Form and submission receipt | The owner must use the official form, Google email, name, matching Codex account email, December 1, 2026 workshop date, evidence PDF and the public source/live links. The form URL, personal account identity and actual submission receipt are not guessed. |
