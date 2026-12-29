@@ -184,8 +184,11 @@ class Sentinel {
         String body="Incident: "+incident.id()+"\nAffected records or signals: "+incident.affectedCount()
             +"\n"+advice+"\nCheck owner-authorized operational logs. No user health records are included.";
         if(ses!=null) {
-            ses.sendEmail(r->r.fromEmailAddress(sender).destination(d->d.toAddresses(recipient))
-                .content(c->c.simple(s->s.subject(t->t.data(subject)).body(b->b.text(t->t.data(body)))));
+            var content = software.amazon.awssdk.services.sesv2.model.EmailContent.builder()
+                .simple(s -> s.subject(t -> t.data(subject)).body(b -> b.text(t -> t.data(body))))
+                .build();
+            ses.sendEmail(r -> r.fromEmailAddress(sender).destination(d -> d.toAddresses(recipient))
+                .content(content));
         } else {
             var message=new SimpleMailMessage();message.setFrom(sender);message.setTo(recipient);
             message.setSubject(subject);message.setText(body);mail.send(message);
