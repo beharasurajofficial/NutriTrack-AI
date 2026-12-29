@@ -1,5 +1,7 @@
 # NutriTrack AI
 
+[MIT License](LICENSE) · [Codex Evidence Pack](documentation/CODEX-EVIDENCE.md) · [Competition release guide](documentation/COMPETITION-RELEASE.md)
+
 The development pilot provides a same-origin React PWA with an operator account
 and public email registration with unique usernames, Spring Security JWT sessions and CSRF protection, and
 PostgreSQL-backed meal, workout, and body-weight logs. Use synthetic data until

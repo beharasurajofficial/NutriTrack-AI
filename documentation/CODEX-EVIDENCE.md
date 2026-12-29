@@ -14,6 +14,8 @@ NutriTrack AI supports nutrition and fitness tracking, image-assisted logging, a
 | Testing | Python tests, Java tests, `tests/pilot_smoke.py`, browser E2E and GitHub Actions workflow |
 | Operations | ECR digest deployment, SSM rollback, encrypted S3 backups and Sentinel |
 | Sentinel iteration | [Initial CI](https://github.com/beharasurajofficial/NutriTrack-AI/actions/runs/52501887551) found a Java compilation defect; [second CI](https://github.com/beharasurajofficial/NutriTrack-AI/actions/runs/52504581354) found a test startup race. Both defects produced focused follow-up commits. [Feature CI](https://github.com/beharasurajofficial/NutriTrack-AI/actions/runs/52505988158) passed on commit `624c5ad`, including synthetic incident detection, delivery to Mailpit, deduplication and resolution, Python API tests, browser tests and CDK synthesis. |
+| Sentinel rollout | [AWS deployment](https://github.com/beharasurajofficial/NutriTrack-AI/actions/runs/52507445293) passed for `624c5ad`. Independent host verification returned healthy HTTP, active watchdog and backup timers, matching container revisions, and an accepted SES test message. A separate HTTPS request returned 200. |
+| Shared quota and competition evidence | [Feature CI](https://github.com/beharasurajofficial/NutriTrack-AI/actions/runs/52507275355) and [main CI](https://github.com/beharasurajofficial/NutriTrack-AI/actions/runs/52507943435) passed on `8a57cba`, including transaction rollback on global quota exhaustion and secret scanning. |
 
 ## Model and reasoning evidence
 
@@ -37,6 +39,7 @@ The matrix is a prospective selection guide, not a claim about past settings.
 - Capability evidence: repository inspection, multi-file Java/Python changes, database migration, synthetic integration test, CI log diagnosis, Git commits, AWS budget inspection and SNS configuration.
 - Engineering decision: use deterministic checks for reliable monitoring; reserve optional Bedrock diagnosis for aggregate incident metadata and cap it at two attempts per day. Preserve Java ownership of log records and Python ownership of model inference.
 - Human approval: the owner authorized publication after passing security checks and provided December 30, 2026 as the workshop date.
+- The owner chose the MIT License.
 - Model and reasoning configuration for this session: exact selector values are unverified; record them from the Codex session UI if available.
 
 ## Evidence inventory
@@ -47,6 +50,18 @@ The matrix is a prospective selection guide, not a claim about past settings.
 | Recoverable | Earlier prompts from authorized session history, prior CI logs and deployment run records |
 | Missing | Historical exact Codex model and reasoning settings; physical-device test record; ground-truth meal dataset |
 | Future capture | Final deployed revision, release URL, verified submission receipt and evaluation report |
+
+## Bounded live text inference check — December 29, 2026
+
+Three synthetic 100-gram food descriptions used the reference values in the curated catalog migration `V7__food_catalog.sql`. The private AI service used `apac.amazon.nova-lite-v1:0` and returned all three numerical estimates. A separate fixed-code Sentinel diagnostic returned a 635-character read-only response.
+
+| Synthetic text input | Reference kcal | Estimated kcal | Request seconds |
+| --- | ---: | ---: | ---: |
+| Cooked white rice, no added fat | 129 | 130 | 1.41 |
+| Boiled plain chickpeas | 164 | 164 | 0.98 |
+| Boiled plain lentils | 116 | 116 | 0.83 |
+
+Mean absolute error was 0.33 kcal for these three simple text inputs. This is a smoke measurement against curated references; image recognition and real-world portion accuracy need a consented weighed-meal evaluation. The check used no user data.
 
 ## Future session evidence template
 
